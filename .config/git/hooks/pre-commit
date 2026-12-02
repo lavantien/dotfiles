@@ -217,7 +217,7 @@ stage_rewrites() {
 	for f in "$@"; do
 		if [ "${after[$i]}" != "${REWRITE_BEFORE[$i]}" ]; then
 			if [ "${REWRITE_CLEAN[$i]}" = clean ]; then
-				if ! git --literal-pathspecs add -- "$f"; then
+				if ! git --literal-pathspecs add -f -- "$f"; then
 					echo -e "${RED}Could not stage $f after $tool rewrote it.${NC}"
 					FAILED=1
 				else

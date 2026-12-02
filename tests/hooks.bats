@@ -455,6 +455,22 @@ EOF
 	[ -z "$output" ] || { echo "the hook left the ruff fix unstaged: $output"; return 1; }
 }
 
+@test "pre-commit stages the rewrite of a python file under an ignored folder" {
+	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	setup_hook_repo
+	: >"$REPO/requirements.txt"
+	printf 'gen/\n' >"$REPO/.gitignore"
+	mkdir "$REPO/gen"
+	printf 'import os\n\n\ndef main():\n    print("hi")\n' >"$REPO/gen/tool.py"
+	git -C "$REPO" add -f .gitignore requirements.txt gen/tool.py
+	run git -C "$REPO" commit -q -m "fix: stage an unused import in a file under an ignored folder"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	run git -C "$REPO" show HEAD:gen/tool.py
+	[[ "$output" != *"import os"* ]] || { echo "the committed file still holds the unused import"; return 1; }
+	run git -C "$REPO" status --porcelain -- gen/tool.py
+	[ -z "$output" ] || { echo "the hook left the ruff fix unstaged: $output"; return 1; }
+}
+
 @test "pre-commit blocks the commit when ruff errors remain after the fix" {
 	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
 	setup_hook_repo
