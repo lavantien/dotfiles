@@ -87,7 +87,7 @@ write_formatter_stub() {
 		'		list=1' \
 		'	elif [ -n "$list" ]; then' \
 		'		files+=("$arg")' \
-		'	elif [ "$arg" != --check ] && [ "$arg" != --check-only ]; then' \
+		'	elif [ "$arg" != --check ] && [ "$arg" != --check-only ] && { [ "$arg" != --force-exclude ] || [ "$name" = isort ]; }; then' \
 		'		echo "stub $name received $arg before --" >&2' \
 		'		exit 3' \
 		'	fi' \
@@ -432,8 +432,8 @@ EOF
 		cat "$log"
 		return 1
 	fi
-	grep -qx 'ruff check --no-fix -- app.py' "$log" || { echo "ruff never received the python file after --:"; cat "$log"; return 1; }
-	grep -qx 'ruff format -- app.py' "$log" || { echo "ruff format never received the python file after --:"; cat "$log"; return 1; }
+	grep -qx 'ruff check --no-fix --force-exclude -- app.py' "$log" || { echo "ruff never received the python file after --:"; cat "$log"; return 1; }
+	grep -qx 'ruff format --force-exclude -- app.py' "$log" || { echo "ruff format never received the python file after --:"; cat "$log"; return 1; }
 	grep -qx 'mypy -- app.py' "$log" || { echo "mypy never received the python file after --:"; cat "$log"; return 1; }
 }
 
@@ -558,6 +558,34 @@ EOF
 	[[ "$output" != *"import os"* ]] || { echo "the committed file still holds the unused import"; return 1; }
 	run git -C "$REPO" status --porcelain -- app.py
 	[ -z "$output" ] || { echo "the hook left the ruff fix unstaged: $output"; return 1; }
+}
+
+@test "pre-commit keeps a staged python file that the project config excludes" {
+	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	setup_hook_repo
+	printf '[tool.ruff]\nextend-exclude = ["vendor"]\n' >"$REPO/pyproject.toml"
+	mkdir "$REPO/vendor"
+	wanted="$(printf 'import os\n\n\ndef main():\n    print( "hi" )\n')"
+	printf '%s\n' "$wanted" >"$REPO/vendor/teacher.py"
+	printf 'import sys\nimport os\n\n\ndef main():\n    print("hi")\n    sys.exit(0)\n' >"$REPO/app.py"
+	git -C "$REPO" add pyproject.toml vendor/teacher.py app.py
+	run git -C "$REPO" commit -q -m "fix: stage an excluded file next to an unused import"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	run git -C "$REPO" show HEAD:app.py
+	[[ "$output" != *"import os"* ]] || {
+		echo "the committed neighbor still holds the unused import"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:vendor/teacher.py
+	[ "$output" = "$wanted" ] || {
+		echo "the hook changed the committed file that the project config excludes:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	[ "$(cat "$REPO/vendor/teacher.py")" = "$wanted" ] || {
+		echo "the hook rewrote the working copy of the excluded file"
+		return 1
+	}
 }
 
 @test "pre-commit ends with its summary when ruff cannot format a staged file" {

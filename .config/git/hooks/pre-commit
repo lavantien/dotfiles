@@ -240,9 +240,9 @@ run_python_checks() {
 
 	if command_exists ruff; then
 		echo "Running ruff check..."
-		if ! ruff check --no-fix -- "${files[@]}" 2>/dev/null; then
+		if ! ruff check --no-fix --force-exclude -- "${files[@]}" 2>/dev/null; then
 			snapshot_rewrites "${files[@]}"
-			if ! ruff check --fix -- "${files[@]}"; then
+			if ! ruff check --fix --force-exclude -- "${files[@]}"; then
 				echo -e "${RED}Ruff found errors in staged python files.${NC}"
 				FAILED=1
 			fi
@@ -251,7 +251,7 @@ run_python_checks() {
 
 		echo "Running ruff format..."
 		snapshot_rewrites "${files[@]}"
-		if ! ruff format -- "${files[@]}"; then
+		if ! ruff format --force-exclude -- "${files[@]}"; then
 			echo -e "${RED}Ruff format failed on staged python files.${NC}"
 			FAILED=1
 		fi
