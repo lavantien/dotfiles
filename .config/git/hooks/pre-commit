@@ -91,17 +91,29 @@ run_go_checks() {
 		return
 	fi
 
+	local formatter failed=()
 	snapshot_rewrites "${files[@]}"
 	if command_exists goimports; then
+		formatter=goimports
 		echo "Running goimports..."
-		goimports -w -- "${files[@]}" 2>/dev/null || true
-		stage_rewrites goimports "${files[@]}"
 	elif command_exists gofmt; then
+		formatter=gofmt
 		echo "Running go fmt..."
-		gofmt -w -- "${files[@]}" 2>/dev/null || true
-		stage_rewrites gofmt "${files[@]}"
 	else
 		skip_check "gofmt and goimports not found on PATH, go format skipped"
+	fi
+	if [ -n "$formatter" ]; then
+		local present=()
+		for f in "${files[@]}"; do
+			[ -f "$f" ] && present+=("$f")
+		done
+		if [ ${#present[@]} -gt 0 ] && ! "$formatter" -w -- "${present[@]}" 2>/dev/null; then
+			for f in "${present[@]}"; do
+				"$formatter" -w -- "$f" 2>/dev/null || failed+=("$f")
+			done
+			format_failed "$formatter" "${failed[@]}"
+		fi
+		stage_rewrites "$formatter" "${files[@]}"
 	fi
 
 	if command_exists golangci-lint; then
@@ -153,10 +165,17 @@ run_rust_checks() {
 		done
 		echo "Running cargo fmt in $d..."
 		if ! (cd "$d" && cargo fmt --check) 2>/dev/null; then
+			local out status=0
 			snapshot_rewrites "${mf[@]}"
-			(cd "$d" && cargo fmt) 2>/dev/null || true
+			out=$(cd "$d" && cargo fmt 2>&1) || status=$?
 			stage_rewrites "cargo fmt" "${mf[@]}"
-			echo -e "${YELLOW}Files formatted. Please review.${NC}"
+			[ -z "$out" ] || printf '%s\n' "$out"
+			if [ "$status" -ne 0 ]; then
+				echo -e "${RED}cargo fmt failed in $d.${NC}"
+				FAILED=1
+			else
+				echo -e "${YELLOW}Files formatted. Please review.${NC}"
+			fi
 		fi
 
 		echo "Running cargo clippy in $d..."
@@ -179,10 +198,14 @@ run_c_checks() {
 
 	if command_exists clang-format; then
 		echo "Running clang-format..."
+		local failed=()
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			[ -f "$f" ] && clang-format -i -- "$f" 2>/dev/null || true
+			if [ -f "$f" ] && ! clang-format -i -- "$f" 2>/dev/null; then
+				failed+=("$f")
+			fi
 		done
+		[ ${#failed[@]} -eq 0 ] || format_failed clang-format "${failed[@]}"
 		stage_rewrites clang-format "${files[@]}"
 	else
 		skip_check "clang-format not found on PATH, C and C++ format skipped"
@@ -223,9 +246,17 @@ run_node_checks() {
 		fi
 		snapshot_rewrites "${files[@]}"
 		if ! npx_offline prettier --check . $prettier_args >/dev/null 2>&1; then
-			npx_offline prettier --write . $prettier_args 2>&1 | head -5
+			local out status=0
+			out=$(npx_offline prettier --write . $prettier_args 2>&1) || status=$?
 			stage_rewrites prettier "${files[@]}"
-			echo -e "${YELLOW}Files formatted with Prettier.${NC}"
+			if [ "$status" -ne 0 ]; then
+				printf '%s\n' "$out"
+				echo -e "${RED}prettier failed, see its output above.${NC}"
+				FAILED=1
+			else
+				[ -z "$out" ] || printf '%s\n' "$out" | head -5
+				echo -e "${YELLOW}Files formatted with Prettier.${NC}"
+			fi
 		fi
 	else
 		skip_check "prettier not found in the project, javascript and typescript format skipped"
@@ -281,6 +312,28 @@ snapshot_rewrites() {
 	while IFS= read -r id; do REWRITE_BEFORE+=("$id"); done < <(worktree_hashes "$@")
 }
 
+format_failed() {
+	local tool=$1
+	shift
+	echo -e "${RED}$tool failed on: $*${NC}"
+	FAILED=1
+}
+
+run_formatter() {
+	local tool=$1 out status=0
+	shift
+	out=$("$@" 2>&1) || status=$?
+	[ $status -eq 0 ] && return 0
+	if [ -z "$out" ]; then
+		echo -e "${RED}$tool failed.${NC}"
+		FAILED=1
+		return 0
+	fi
+	printf '%s\n' "$out"
+	echo -e "${RED}$tool failed, see its output above.${NC}"
+	FAILED=1
+}
+
 stage_rewrites() {
 	local tool=$1 after=() id f i=0
 	shift
@@ -304,10 +357,11 @@ stage_rewrites() {
 }
 
 run_python_checks() {
-	echo -e "\n${YELLOW}=== Python ===${NC}"
 	local files=() f
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.py$')
 	[ ${#files[@]} -eq 0 ] && return
+
+	echo -e "\n${YELLOW}=== Python ===${NC}"
 
 	local ruff=()
 	if command_exists ruff; then
@@ -382,10 +436,11 @@ run_python_checks() {
 }
 
 run_csharp_checks() {
-	echo -e "\n${YELLOW}=== C# ===${NC}"
 	cd "$(git rev-parse --show-toplevel)"
 	local staged=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(cs|csproj)$' || true)
 	[ -z "$staged" ] && return
+
+	echo -e "\n${YELLOW}=== C# ===${NC}"
 
 	if ! command_exists dotnet; then
 		skip_check "dotnet not found on PATH, C# format and build skipped"
@@ -429,7 +484,7 @@ run_java_checks() {
 		echo "Running spotless check..."
 		mvn spotless:check 2>/dev/null || {
 			[ ${#files[@]} -gt 0 ] && snapshot_rewrites "${files[@]}"
-			mvn spotless:apply 2>/dev/null || true
+			run_formatter "mvn spotless:apply" mvn spotless:apply
 			[ ${#files[@]} -gt 0 ] && stage_rewrites spotless "${files[@]}"
 		}
 	fi
@@ -465,16 +520,17 @@ run_scala_checks() {
 }
 
 run_php_checks() {
-	echo -e "\n${YELLOW}=== PHP ===${NC}"
 	local files=() f
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.php$')
 	[ ${#files[@]} -eq 0 ] && return
+
+	echo -e "\n${YELLOW}=== PHP ===${NC}"
 
 	if [ -f "vendor/bin/pint" ]; then
 		echo "Running Laravel Pint..."
 		snapshot_rewrites "${files[@]}"
 		./vendor/bin/pint --test 2>/dev/null || {
-			./vendor/bin/pint 2>/dev/null || true
+			run_formatter pint ./vendor/bin/pint
 			stage_rewrites pint "${files[@]}"
 		}
 	fi
@@ -483,7 +539,7 @@ run_php_checks() {
 		echo "Running php-cs-fixer..."
 		snapshot_rewrites "${files[@]}"
 		./vendor/bin/php-cs-fixer fix --dry-run 2>/dev/null || {
-			./vendor/bin/php-cs-fixer fix 2>/dev/null || true
+			run_formatter php-cs-fixer ./vendor/bin/php-cs-fixer fix
 			stage_rewrites php-cs-fixer "${files[@]}"
 		}
 	fi
@@ -511,10 +567,14 @@ run_shell_checks() {
 
 	if command_exists shfmt; then
 		echo "Running shfmt..."
+		local failed=()
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			shfmt -w -- "$f" 2>/dev/null || true
+			if [ -f "$f" ] && ! shfmt -w -- "$f" 2>/dev/null; then
+				failed+=("$f")
+			fi
 		done
+		[ ${#failed[@]} -eq 0 ] || format_failed shfmt "${failed[@]}"
 		stage_rewrites shfmt "${files[@]}"
 	else
 		skip_check "shfmt not found on PATH, shell format skipped"
@@ -542,10 +602,14 @@ run_lua_checks() {
 	echo -e "\n${YELLOW}=== Lua ===${NC}"
 	if command_exists stylua; then
 		echo "Running stylua..."
+		local failed=()
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			stylua -- "$f" 2>/dev/null || true
+			if [ -f "$f" ] && ! stylua -- "$f" 2>/dev/null; then
+				failed+=("$f")
+			fi
 		done
+		[ ${#failed[@]} -eq 0 ] || format_failed stylua "${failed[@]}"
 		stage_rewrites stylua "${files[@]}"
 	else
 		skip_check "stylua not found on PATH, lua format skipped"
@@ -575,7 +639,8 @@ run_scala_format_check() {
 	if "$scalafmt" --non-interactive >/dev/null 2>&1; then
 		stage_rewrites scalafmt "${files[@]}"
 	else
-		echo -e "${YELLOW}scalafmt failed, check .scalafmt.conf.${NC}"
+		echo -e "${RED}scalafmt failed on the staged scala files, check .scalafmt.conf.${NC}"
+		FAILED=1
 	fi
 }
 
@@ -592,10 +657,14 @@ run_php_pint_check() {
 	fi
 	echo -e "\n${YELLOW}=== PHP ===${NC}"
 	echo "Running pint..."
+	local failed=()
 	snapshot_rewrites "${files[@]}"
 	for f in "${files[@]}"; do
-		pint "$f" 2>/dev/null || true
+		if [ -f "$f" ] && ! pint "$f" 2>/dev/null; then
+			failed+=("$f")
+		fi
 	done
+	[ ${#failed[@]} -eq 0 ] || format_failed pint "${failed[@]}"
 	stage_rewrites pint "${files[@]}"
 }
 

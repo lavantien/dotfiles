@@ -575,8 +575,8 @@ EOF
 	export RUFF_LOG="$log"
 	run commit_with_stubbed_tools "$stubbin"
 	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
-	[[ "$output" == *"=== Python ==="* ]] || {
-		echo "the hook never reached its python section:"
+	[[ "$output" != *"=== Python ==="* ]] || {
+		echo "the hook printed its python section without a staged python file:"
 		printf '%s\n' "$output"
 		return 1
 	}
@@ -934,7 +934,8 @@ stage_with_refused_add() {
 @test "pre-commit and hooks.bats carry no prose comments" {
 	local f
 	for f in "$REPO_ROOT/.config/git/hooks/pre-commit" "$BATS_TEST_FILENAME" \
-		"$REPO_ROOT/tests/hooks-helpers.bash" "$REPO_ROOT/tests/hooks-staging.bats"; do
+		"$REPO_ROOT/tests/hooks-helpers.bash" "$REPO_ROOT/tests/hooks-staging.bats" \
+		"$REPO_ROOT/tests/hooks-skips.bats" "$REPO_ROOT/tests/hooks-failures.bats"; do
 		run comment_lines "$f"
 		[ -z "$output" ] || {
 			printf '%s\n%s\n' "$f" "$output" >&2

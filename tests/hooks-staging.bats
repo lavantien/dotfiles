@@ -268,7 +268,7 @@ stage_php_files_with_unstaged_edit() {
 	printf '#!/usr/bin/env bash\ncat $@\n' >"$REPO/bad.sh"
 	git -C "$REPO" add bad.sh
 	local stubbin="$BATS_TEST_TMPDIR/fmtbin"
-	write_formatter_stub "$stubbin" shfmt
+	write_stub "$stubbin" shfmt 'exit 0'
 	printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$stubbin/typos"
 	chmod +x "$stubbin/typos"
 	run commit_with_stubbed_tools "$stubbin"
@@ -386,8 +386,13 @@ stage_php_files_with_unstaged_edit() {
 	write_stub "$stubbin" typos 'exit 0'
 	write_stub "$stubbin" google-java-format 'exit 0'
 	run commit_with_stubbed_tools "$stubbin"
-	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
-	assert_output_holds "$output" "All checks passed!"
+	[ "$status" -eq 1 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "mvn spotless:apply failed."
+	[[ "$output" == *$'Pre-commit checks failed. Fix issues or use --no-verify to bypass.\033[0m' ]] || {
+		echo "the hook did not end with its failure line:"
+		printf '%s\n' "$output"
+		return 1
+	}
 }
 
 @test "scalafmt stages only the staged files it rewrote" {
