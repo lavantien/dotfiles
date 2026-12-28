@@ -22,6 +22,44 @@ copy_committed() {
 	git -C "$REPO" show "HEAD:$1" >"$path"
 }
 
+write_stub() {
+	local dir=$1 name=$2
+	shift 2
+	mkdir -p "$dir"
+	printf '#!/usr/bin/env bash\n' >"$dir/$name"
+	printf '%s\n' "$@" >>"$dir/$name"
+	chmod +x "$dir/$name"
+}
+
+write_npx_stub() {
+	write_stub "$1" npx \
+		'if [ "$3" = --check ] && [ "$4" = . ]; then' \
+		'	exit 1' \
+		'fi' \
+		'if [ "$3" = --write ] && [ "$4" = . ]; then' \
+		'	for f in *.js; do' \
+		'		printf "prettier = 1\\n" >>"$f"' \
+		'	done' \
+		'fi' \
+		'exit 0'
+}
+
+write_scalafmt_stub() {
+	write_stub "$1" scalafmt \
+		'for f in *.scala; do' \
+		'	printf "scalafmt = 1\\n" >>"$f"' \
+		'done' \
+		'exit 0'
+}
+
+stage_php_files_with_unstaged_edit() {
+	printf '{}\n' >"$REPO/composer.json"
+	printf '<?php\n' >"$REPO/page.php"
+	printf '<?php\n' >"$REPO/dirty.php"
+	git -C "$REPO" add composer.json page.php dirty.php
+	printf '$unstaged = 1;\n' >>"$REPO/dirty.php"
+}
+
 @test "shfmt stages only the files it rewrote" {
 	skip_unless_tool shfmt
 	setup_hook_repo
@@ -211,4 +249,235 @@ copy_committed() {
 	run git -C "$REPO" commit -q -m "fix: add ps1"
 	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
 	assert_output_holds "$output" "- PSScriptAnalyzer not installed, PowerShell lint skipped"
+}
+
+@test "prettier stages only the staged files it rewrote" {
+	setup_hook_repo
+	echo '{}' >"$REPO/package.json"
+	printf 'let a = 1\n' >"$REPO/a.js"
+	git -C "$REPO" add package.json a.js
+	printf 'let c = 3\n' >"$REPO/c.js"
+	local stubbin="$BATS_TEST_TMPDIR/nodebin"
+	write_npx_stub "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	run git -C "$REPO" show HEAD:a.js
+	[ "$output" = "$(printf 'let a = 1\nprettier = 1')" ] || {
+		echo "the committed a.js does not hold the prettier marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" ls-files c.js
+	[ -z "$output" ] || { echo "git ls-files printed: $output"; return 1; }
+	run git -C "$REPO" status --porcelain
+	[ "$output" = "?? c.js" ] || { echo "git status --porcelain printed: $output"; return 1; }
+}
+
+@test "a prettier rewrite over unstaged edits blocks the commit" {
+	setup_hook_repo
+	echo '{}' >"$REPO/package.json"
+	printf 'let b = 2\n' >"$REPO/b.js"
+	git -C "$REPO" add package.json b.js
+	printf 'let unstaged = 1\n' >>"$REPO/b.js"
+	local stubbin="$BATS_TEST_TMPDIR/nodebin"
+	write_npx_stub "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although prettier rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "b.js holds unstaged edits and prettier rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :b.js
+	[ "$output" = "let b = 2" ] || {
+		echo "the index does not hold the staged content of b.js:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "spotless stages only the staged files it rewrote" {
+	setup_hook_repo
+	printf '<project>\n<spotless.maven.plugin.version>2.43.0</spotless.maven.plugin.version>\n</project>\n' >"$REPO/pom.xml"
+	printf 'class A {}\n' >"$REPO/A.java"
+	git -C "$REPO" add pom.xml A.java
+	printf 'class Z {}\n' >"$REPO/Z.java"
+	local stubbin="$BATS_TEST_TMPDIR/javabin"
+	write_stub "$stubbin" mvn \
+		'if [ "$1" = spotless:check ]; then' \
+		'	exit 1' \
+		'fi' \
+		'if [ "$1" = spotless:apply ]; then' \
+		'	for f in *.java; do' \
+		'		printf "spotless = 1\\n" >>"$f"' \
+		'	done' \
+		'fi' \
+		'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	run git -C "$REPO" show HEAD:A.java
+	[ "$output" = "$(printf 'class A {}\nspotless = 1')" ] || {
+		echo "the committed A.java does not hold the spotless marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" ls-files Z.java
+	[ -z "$output" ] || { echo "git ls-files printed: $output"; return 1; }
+}
+
+@test "a failing spotless apply still reaches the summary" {
+	setup_hook_repo
+	printf '<project>\n<spotless.maven.plugin.version>2.43.0</spotless.maven.plugin.version>\n</project>\n' >"$REPO/pom.xml"
+	printf 'class A {}\n' >"$REPO/A.java"
+	git -C "$REPO" add pom.xml A.java
+	local stubbin="$BATS_TEST_TMPDIR/javabin"
+	write_stub "$stubbin" mvn \
+		'if [ "$1" = spotless:check ] || [ "$1" = spotless:apply ]; then' \
+		'	exit 1' \
+		'fi' \
+		'exit 0'
+	write_stub "$stubbin" typos 'exit 0'
+	write_stub "$stubbin" google-java-format 'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "All checks passed!"
+}
+
+@test "scalafmt stages only the staged files it rewrote" {
+	setup_hook_repo
+	mkdir -p "$REPO/src"
+	printf 'class S\n' >"$REPO/S.scala"
+	printf 'class T\n' >"$REPO/src/T.scala"
+	git -C "$REPO" add S.scala src/T.scala
+	printf 'class Unstaged\n' >>"$REPO/src/T.scala"
+	printf 'class N\n' >"$REPO/N.scala"
+	local stubbin="$BATS_TEST_TMPDIR/scalabin"
+	write_scalafmt_stub "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	run git -C "$REPO" show HEAD:S.scala
+	[ "$output" = "$(printf 'class S\nscalafmt = 1')" ] || {
+		echo "the committed S.scala does not hold the scalafmt marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" ls-files N.scala
+	[ -z "$output" ] || { echo "git ls-files printed: $output"; return 1; }
+	run git -C "$REPO" show HEAD:src/T.scala
+	[ "$output" = "class T" ] || {
+		echo "the committed src/T.scala does not hold its staged content:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "a scalafmt rewrite over unstaged edits blocks the commit" {
+	setup_hook_repo
+	printf 'class U\n' >"$REPO/U.scala"
+	git -C "$REPO" add U.scala
+	printf 'class Unstaged\n' >>"$REPO/U.scala"
+	local stubbin="$BATS_TEST_TMPDIR/scalabin"
+	write_scalafmt_stub "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although scalafmt rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "U.scala holds unstaged edits and scalafmt rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :U.scala
+	[ "$output" = "class U" ] || {
+		echo "the index does not hold the staged content of U.scala:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "vendor pint stages only the files it rewrote" {
+	setup_hook_repo
+	stage_php_files_with_unstaged_edit
+	write_stub "$REPO/vendor/bin" pint \
+		'if [ "$1" = --test ]; then' \
+		'	exit 1' \
+		'fi' \
+		'for f in *.php; do' \
+		'	printf "pint = 1\\n" >>"$f"' \
+		'done' \
+		'exit 0'
+	local stubbin="$BATS_TEST_TMPDIR/phpbin"
+	write_stub "$stubbin" typos 'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although pint rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "dirty.php holds unstaged edits and pint rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :dirty.php
+	[ "$output" = '<?php' ] || {
+		echo "the index does not hold the staged content of dirty.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "vendor php-cs-fixer stages only the files it rewrote" {
+	setup_hook_repo
+	stage_php_files_with_unstaged_edit
+	write_stub "$REPO/vendor/bin" php-cs-fixer \
+		'if [ "$1" = fix ] && [ "$2" = --dry-run ]; then' \
+		'	exit 1' \
+		'fi' \
+		'for f in *.php; do' \
+		'	printf "fixer = 1\\n" >>"$f"' \
+		'done' \
+		'exit 0'
+	local stubbin="$BATS_TEST_TMPDIR/phpbin"
+	write_stub "$stubbin" typos 'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although php-cs-fixer rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "dirty.php holds unstaged edits and php-cs-fixer rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :dirty.php
+	[ "$output" = '<?php' ] || {
+		echo "the index does not hold the staged content of dirty.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "the global pint stages only the files it rewrote" {
+	setup_hook_repo
+	stage_php_files_with_unstaged_edit
+	local stubbin="$BATS_TEST_TMPDIR/phpbin"
+	write_stub "$stubbin" pint \
+		'printf "pint = 1\\n" >>"$1"' \
+		'exit 0'
+	write_stub "$stubbin" typos 'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although pint rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "dirty.php holds unstaged edits and pint rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :dirty.php
+	[ "$output" = '<?php' ] || {
+		echo "the index does not hold the staged content of dirty.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "prettier stages and blocks rewritten files inside a frontend folder" {
+	setup_hook_repo
+	echo '{}' >"$REPO/package.json"
+	mkdir -p "$REPO/frontend"
+	echo '{}' >"$REPO/frontend/package.json"
+	printf 'let a = 1\n' >"$REPO/frontend/a.js"
+	printf 'let b = 2\n' >"$REPO/frontend/b.js"
+	git -C "$REPO" add package.json frontend/package.json frontend/a.js frontend/b.js
+	printf 'let unstaged = 1\n' >>"$REPO/frontend/b.js"
+	local stubbin="$BATS_TEST_TMPDIR/nodebin"
+	write_npx_stub "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although prettier rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "Staged frontend/a.js, prettier rewrote it." "frontend/b.js holds unstaged edits and prettier rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :frontend/a.js
+	[[ "$output" == *"prettier = 1"* ]] || { echo "the index does not hold the rewrite of frontend/a.js"; return 1; }
+	run git -C "$REPO" show :frontend/b.js
+	[ "$output" = "let b = 2" ] || {
+		echo "the index does not hold the staged content of frontend/b.js:"
+		printf '%s\n' "$output"
+		return 1
+	}
 }

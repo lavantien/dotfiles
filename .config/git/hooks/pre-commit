@@ -191,9 +191,12 @@ run_node_checks() {
 		else
 			prettier_args=""
 		fi
+		local files=() f
+		while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+		snapshot_rewrites "${files[@]}"
 		if ! npx --no-install prettier --check . $prettier_args >/dev/null 2>&1; then
 			npx --no-install prettier --write . $prettier_args 2>&1 | head -5
-			git add . 2>/dev/null || true
+			stage_rewrites prettier "${files[@]}"
 			echo -e "${YELLOW}Files formatted with Prettier.${NC}"
 		fi
 	else
@@ -226,12 +229,12 @@ run_node_checks() {
 
 worktree_hashes() {
 	local f out
-	if out=$(git hash-object -- "$@" 2>/dev/null); then
+	if out=$(git -C "${PROJECT_ROOT:-.}" hash-object -- "$@" 2>/dev/null); then
 		printf '%s\n' "$out"
 		return
 	fi
 	for f in "$@"; do
-		git hash-object -- "$f" 2>/dev/null || echo
+		git -C "${PROJECT_ROOT:-.}" hash-object -- "$f" 2>/dev/null || echo
 	done
 }
 
@@ -257,7 +260,7 @@ stage_rewrites() {
 	for f in "$@"; do
 		if [ "${after[$i]}" != "${REWRITE_BEFORE[$i]}" ]; then
 			if [ "${REWRITE_CLEAN[$i]}" = clean ]; then
-				if ! git --literal-pathspecs add -f -- "$f"; then
+				if ! git -C "${PROJECT_ROOT:-.}" --literal-pathspecs add -f -- "$f"; then
 					echo -e "${RED}Could not stage $f after $tool rewrote it.${NC}"
 					FAILED=1
 				else
@@ -385,10 +388,13 @@ run_java_checks() {
 	echo -e "\n${YELLOW}=== Java ===${NC}"
 
 	if [ -f "pom.xml" ] && command_exists mvn && grep -q "spotless" pom.xml 2>/dev/null; then
+		local files=() f
+		while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff --cached --name-only -z --diff-filter=ACMR)
 		echo "Running spotless check..."
 		mvn spotless:check 2>/dev/null || {
-			mvn spotless:apply 2>/dev/null
-			git add . 2>/dev/null || true
+			[ ${#files[@]} -gt 0 ] && snapshot_rewrites "${files[@]}"
+			mvn spotless:apply 2>/dev/null || true
+			[ ${#files[@]} -gt 0 ] && stage_rewrites spotless "${files[@]}"
 		}
 	fi
 
@@ -420,22 +426,25 @@ run_scala_checks() {
 
 run_php_checks() {
 	echo -e "\n${YELLOW}=== PHP ===${NC}"
-	local staged=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.php$' || true)
-	[ -z "$staged" ] && return
+	local files=() f
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.php$')
+	[ ${#files[@]} -eq 0 ] && return
 
 	if [ -f "vendor/bin/pint" ]; then
 		echo "Running Laravel Pint..."
+		snapshot_rewrites "${files[@]}"
 		./vendor/bin/pint --test 2>/dev/null || {
-			./vendor/bin/pint
-			git add $staged 2>/dev/null || true
+			./vendor/bin/pint 2>/dev/null || true
+			stage_rewrites pint "${files[@]}"
 		}
 	fi
 
 	if [ -f "vendor/bin/php-cs-fixer" ]; then
 		echo "Running php-cs-fixer..."
+		snapshot_rewrites "${files[@]}"
 		./vendor/bin/php-cs-fixer fix --dry-run 2>/dev/null || {
-			./vendor/bin/php-cs-fixer fix
-			git add $staged 2>/dev/null || true
+			./vendor/bin/php-cs-fixer fix 2>/dev/null || true
+			stage_rewrites php-cs-fixer "${files[@]}"
 		}
 	fi
 
@@ -517,10 +526,9 @@ run_scala_format_check() {
 	fi
 	echo -e "\n${YELLOW}=== Scala format ===${NC}"
 	echo "Running scalafmt..."
+	snapshot_rewrites "${files[@]}"
 	if scalafmt --non-interactive >/dev/null 2>&1; then
-		for f in "${files[@]}"; do
-			git add "$f" 2>/dev/null || true
-		done
+		stage_rewrites scalafmt "${files[@]}"
 	else
 		echo -e "${YELLOW}scalafmt failed, check .scalafmt.conf.${NC}"
 	fi
@@ -537,9 +545,11 @@ run_php_pint_check() {
 	fi
 	echo -e "\n${YELLOW}=== PHP ===${NC}"
 	echo "Running pint..."
+	snapshot_rewrites "${files[@]}"
 	for f in "${files[@]}"; do
-		pint "$f" 2>/dev/null && git add "$f"
+		pint "$f" 2>/dev/null || true
 	done
+	stage_rewrites pint "${files[@]}"
 }
 
 run_powershell_checks() {

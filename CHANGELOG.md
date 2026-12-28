@@ -18,6 +18,8 @@ The pre-commit hook names every check it skips for a missing tool in a `Skipped 
 
 Outside the python section a formatter ended with a plain `git add`, so a staged file with more unstaged edits went into the commit as a whole. shfmt, stylua, clang-format, gofmt, goimports and cargo fmt now follow the python rule: the hook stages only the files the formatter rewrote and blocks the commit when a rewritten file also held unstaged edits. The last line of a commit with 1 skipped check reads `Commit allowed, 1 check skipped, run it by hand.`, and the shared helpers of the hook tests moved into `tests/hooks-helpers.bash`.
 
+The last 6 formatters follow the same rule: prettier, spotless, vendor pint, vendor php-cs-fixer, scalafmt and the global `pint` stage only the staged files they rewrote, and 2 of them no longer run `git add .`, which took every other change of the tree. A failing `mvn spotless:apply` no longer ends the hook before its summary. The 2 staging helpers run their git calls from the repository root, so the prettier block also works inside a `frontend` folder.
+
 ## [6.17] - 2026-11-25
 
 The pre-commit hook runs its python checks once per project and takes the staged `.py` files only, so a staged `pyproject.toml` only marks the project as python and never reaches ruff, black, isort, or mypy. The python tools and the spell check receive every file name after `--`, so a staged python file whose name starts with a dash no longer blocks the commit. The first ruff check runs with `--no-fix` so a project config cannot rewrite files on its own, and a ruff error that `ruff check --fix` cannot clear blocks the commit.
