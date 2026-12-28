@@ -8,6 +8,12 @@ The pre-commit hook runs its 3 ruff steps with `--force-exclude`, so a staged py
 
 After a formatter rewrote a staged python file under an ignored folder, `git add` refused the path, so the commit was blocked and the working copy stayed rewritten. The staging step now runs `git add` with `-f`, which lifts the ignore check for the file that was already staged.
 
+A lane that ends its turn on a background command never receives its completion notice, and a running lane reads its inbox only after its whole turn ends. A brief opens with a toolset probe, carries a step list with 1 tool call per step, states every decision with a default, bans writes to the memory folder and relative output paths, and ends with the order to send the final report through SendMessage to main. Every measured value in a brief comes from a tool run, a hand derived expected value is a proposal that the lane derives again, a lane runs each command in the foreground with a timeout of 600000 ms, and never more than 6 sub-agents are in flight.
+
+A commit carries a subject of 100 characters at most with a blank line before a body, its files go into the index by explicit path in 1 command per commit, and a push on a shared checkout names the commits of other sessions. Tests use a fixture with a different count per category, wrong behaviors applied by hand, guards checked on both sides, expected values from a written source, tolerances that never follow the difference of a run, and a second review round on the diff of the fixes.
+
+The guard pass adds ListAgents, runs by hand while the hub works, and a halt at 95% writes the plan into a file and schedules 1 resume job. A skipped step logs its cause and never counts as passed, a check that the pre-commit hook reports as skipped runs by hand before the work counts as verified, a purge in the repo removes only what the session created, a defect report marks its cause open until a probe finds it, and a transcript in the wrong language is a defective source.
+
 ## [6.17] - 2026-11-25
 
 The pre-commit hook runs its python checks once per project and takes the staged `.py` files only, so a staged `pyproject.toml` only marks the project as python and never reaches ruff, black, isort, or mypy. The python tools and the spell check receive every file name after `--`, so a staged python file whose name starts with a dash no longer blocks the commit. The first ruff check runs with `--no-fix` so a project config cannot rewrite files on its own, and a ruff error that `ruff check --fix` cannot clear blocks the commit.
