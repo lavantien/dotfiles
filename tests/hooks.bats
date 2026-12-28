@@ -336,7 +336,7 @@ EOF
 		cat "$log"
 		return 1
 	fi
-	grep -qx 'ruff check --no-fix --force-exclude -- app.py' "$log" || { echo "ruff never received the python file after --:"; cat "$log"; return 1; }
+	grep -qx 'ruff check --no-fix --quiet --force-exclude -- app.py' "$log" || { echo "ruff never received the python file after --:"; cat "$log"; return 1; }
 	grep -qx 'ruff format --force-exclude -- app.py' "$log" || { echo "ruff format never received the python file after --:"; cat "$log"; return 1; }
 	grep -qx 'mypy -- app.py' "$log" || { echo "mypy never received the python file after --:"; cat "$log"; return 1; }
 }
@@ -785,7 +785,7 @@ stage_with_refused_add() {
 	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
 	assert_output_holds "$output" "ruff from the uv cache"
 	for call in "--offline ruff --version" \
-		"--offline ruff check --no-fix --force-exclude -- app.py" \
+		"--offline ruff check --no-fix --quiet --force-exclude -- app.py" \
 		"--offline ruff format --force-exclude -- app.py"; do
 		grep -qx -F -- "$call" "$log" || { echo "uvx never got: $call"; cat "$log"; return 1; }
 	done
@@ -835,8 +835,8 @@ stage_with_refused_add() {
 		"- clang-format not found on PATH, C and C++ format skipped"
 		"- clang-tidy not found on PATH, C and C++ tidy check skipped"
 		"- cppcheck not found on PATH, C and C++ static analysis skipped"
-		"- prettier not found in the project or on PATH, javascript and typescript format skipped"
-		"- eslint not found in the project or on PATH, javascript and typescript lint skipped"
+		"- prettier not found in the project, javascript and typescript format skipped"
+		"- eslint not found in the project, javascript and typescript lint skipped"
 		"- no check script and no tsc, typescript type check skipped"
 		"- dotnet not found on PATH, C# format and build skipped"
 		"- mvn not found on PATH, maven checks skipped"

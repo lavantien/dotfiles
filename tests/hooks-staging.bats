@@ -22,15 +22,6 @@ copy_committed() {
 	git -C "$REPO" show "HEAD:$1" >"$path"
 }
 
-write_stub() {
-	local dir=$1 name=$2
-	shift 2
-	mkdir -p "$dir"
-	printf '#!/usr/bin/env bash\n' >"$dir/$name"
-	printf '%s\n' "$@" >>"$dir/$name"
-	chmod +x "$dir/$name"
-}
-
 write_npx_stub() {
 	write_stub "$1" npx \
 		'if [ "$3" = --check ] && [ "$4" = . ]; then' \
@@ -50,6 +41,65 @@ write_scalafmt_stub() {
 		'	printf "scalafmt = 1\\n" >>"$f"' \
 		'done' \
 		'exit 0'
+}
+
+write_dash_stub() {
+	local dir=$1 name=$2
+	shift 2
+	mkdir -p "$dir"
+	{
+		printf '%s\n' '#!/usr/bin/env bash' 'name="${0##*/}"' 'list=0'
+		printf 'flags=(%s)\n' "$(printf '"%s" ' "$@")"
+		printf '%s\n' \
+			'printf "%s\n" "$*" >>"${DASH_LOG:?}_$name"' \
+			'for arg in "$@"; do' \
+			'	if [ "$arg" = -- ]; then' \
+			'		list=1' \
+			'	elif [ -n "$list" ]; then' \
+			'		files+=("$arg")' \
+			'	else' \
+			'		known=0' \
+			'		for flag in "${flags[@]}"; do' \
+			'			[ "$flag" != "$arg" ] || known=1' \
+			'		done' \
+			'		if [ "$known" = 0 ]; then' \
+			'			echo "stub $name received $arg before --" >&2' \
+			'			exit 3' \
+			'		fi' \
+			'	fi' \
+			'done' \
+			'for f in "${files[@]}"; do' \
+			'	printf "%s = 1\\n" "$name" >>"$f"' \
+			'done' \
+			'exit 0'
+	} >"$dir/$name"
+	chmod +x "$dir/$name"
+}
+
+write_cppcheck_stub() {
+	local dir=$1
+	mkdir -p "$dir"
+	printf '%s\n' \
+		'#!/usr/bin/env bash' \
+		'printf "%s\n" "$*" >>"${DASH_LOG:?}_cppcheck"' \
+		'for arg in "$@"; do' \
+		'	case "$arg" in' \
+		'	--enable=all | --error-exitcode=1) ;;' \
+		'	./*) printf "cppcheck = 1\\n" >>"$arg" ;;' \
+		'	*)' \
+		'		echo "stub cppcheck received $arg without the ./ prefix" >&2' \
+		'		exit 3' \
+		'		;;' \
+		'	esac' \
+		'done' \
+		'exit 0' >"$dir/cppcheck"
+	chmod +x "$dir/cppcheck"
+}
+
+setup_root_crate() {
+	printf '[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2021"\n' >"$REPO/Cargo.toml"
+	mkdir -p "$REPO/src"
+	printf 'fn main(){println!("hi");}\n' >"$REPO/src/main.rs"
 }
 
 stage_php_files_with_unstaged_edit() {
@@ -410,6 +460,12 @@ stage_php_files_with_unstaged_edit() {
 		printf '%s\n' "$output"
 		return 1
 	}
+	run git -C "$REPO" show :page.php
+	[ "$output" = "$(printf '<?php\npint = 1')" ] || {
+		echo "the index does not hold the rewrite of page.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
 }
 
 @test "vendor php-cs-fixer stages only the files it rewrote" {
@@ -435,6 +491,12 @@ stage_php_files_with_unstaged_edit() {
 		printf '%s\n' "$output"
 		return 1
 	}
+	run git -C "$REPO" show :page.php
+	[ "$output" = "$(printf '<?php\nfixer = 1')" ] || {
+		echo "the index does not hold the rewrite of page.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
 }
 
 @test "the global pint stages only the files it rewrote" {
@@ -452,6 +514,284 @@ stage_php_files_with_unstaged_edit() {
 	run git -C "$REPO" show :dirty.php
 	[ "$output" = '<?php' ] || {
 		echo "the index does not hold the staged content of dirty.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" show :page.php
+	[ "$output" = "$(printf '<?php\npint = 1')" ] || {
+		echo "the index does not hold the rewrite of page.php:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "a php file with the vendor php-cs-fixer prints no format skip" {
+	setup_hook_repo
+	printf '{}\n' >"$REPO/composer.json"
+	printf '<?php\n' >"$REPO/page.php"
+	git -C "$REPO" add composer.json page.php
+	write_stub "$REPO/vendor/bin" php-cs-fixer 'exit 0'
+	local stubbin="$BATS_TEST_TMPDIR/phpbin"
+	mkdir -p "$stubbin"
+	write_stub "$stubbin" typos 'exit 0'
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Running php-cs-fixer..."
+	[[ "$output" != *"php format skipped"* ]] || {
+		echo "the hook printed a format skip beside the vendor php-cs-fixer:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "cargo fmt stages the files of a crate at the repository root" {
+	skip_unless_tool cargo
+	setup_hook_repo
+	setup_root_crate
+	git -C "$REPO" add Cargo.toml src/main.rs
+	run git -C "$REPO" commit -q -m "fix: add a crate at the repository root with an unformatted file"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Running cargo fmt in ...." "Staged src/main.rs, cargo fmt rewrote it."
+	copy_committed Cargo.toml
+	copy_committed src/main.rs
+	run cargo fmt --check --manifest-path "$BATS_TEST_TMPDIR/Cargo.toml"
+	[ "$status" -eq 0 ] || {
+		echo "the committed main.rs is not cargo fmt clean:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" diff --name-only
+	[ -z "$output" ] || { echo "git diff --name-only printed: $output"; return 1; }
+}
+
+@test "a root crate rewrite over unstaged edits blocks the commit" {
+	skip_unless_tool cargo
+	setup_hook_repo
+	setup_root_crate
+	git -C "$REPO" add Cargo.toml src/main.rs
+	printf '\nfn unstaged() {}\n' >>"$REPO/src/main.rs"
+	run git -C "$REPO" commit -q -m "fix: add an unformatted file of a root crate with an unstaged edit"
+	[ "$status" -ne 0 ] || { echo "the commit passed although cargo fmt rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "src/main.rs holds unstaged edits and cargo fmt rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :src/main.rs
+	[ "$output" = "$(printf 'fn main(){println!("hi");}')" ] || {
+		echo "the index does not hold the staged content of src/main.rs:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "cargo fmt stages only the files of the crate it formatted, with the 2 crates a and b" {
+	skip_unless_tool cargo
+	setup_hook_repo
+	local crate
+	for crate in a b; do
+		mkdir -p "$REPO/$crate/src"
+		printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2021"\n' "$crate" >"$REPO/$crate/Cargo.toml"
+		printf 'fn main(){println!("%s");}\n' "$crate" >"$REPO/$crate/src/main.rs"
+	done
+	printf 'fn other() {\n    println!("other");\n}\n' >"$REPO/a/src/other.rs"
+	git -C "$REPO" add a b
+	run git -C "$REPO" commit -q -m "fix: add 2 crates with unformatted files and a formatted file"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged a/src/main.rs, cargo fmt rewrote it." "Staged b/src/main.rs, cargo fmt rewrote it."
+	[ "$(printf '%s\n' "$output" | grep -c 'Staged ' || true)" = 2 ] || {
+		echo "the hook staged another file:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	for crate in a b; do
+		copy_committed "$crate/Cargo.toml"
+		copy_committed "$crate/src/main.rs"
+		run cargo fmt --check --manifest-path "$BATS_TEST_TMPDIR/$crate/Cargo.toml"
+		[ "$status" -eq 0 ] || {
+			echo "the committed main.rs of crate $crate is not cargo fmt clean:"
+			printf '%s\n' "$output"
+			return 1
+		}
+		run git -C "$REPO" diff --name-only -- "$crate"
+		[ -z "$output" ] || { echo "crate $crate keeps unstaged changes: $output"; return 1; }
+	done
+}
+
+@test "goimports stages only the files it rewrote" {
+	skip_unless_tool go
+	skip_unless_tool goimports
+	setup_hook_repo
+	printf 'module probe\n\ngo 1.21\n' >"$REPO/go.mod"
+	printf 'package main\n\nimport "fmt"\n\nfunc main(){fmt.Println("hi")}\n' >"$REPO/a.go"
+	printf 'package main\n\nfunc add(a int, b int) int {\n\treturn a + b\n}\n' >"$REPO/b.go"
+	git -C "$REPO" add go.mod a.go b.go
+	printf '\nfunc sub(a int, b int) int {\n\treturn a - b\n}\n' >>"$REPO/b.go"
+	local stubbin="$BATS_TEST_TMPDIR/gobin"
+	write_tool_wrappers "$stubbin" go goimports
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Running goimports..." "Staged a.go, goimports rewrote it."
+	[ "$(printf '%s\n' "$output" | grep -c 'Staged ' || true)" = 1 ] || {
+		echo "the hook staged another file:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	copy_committed a.go
+	run gofmt -l "$BATS_TEST_TMPDIR/a.go"
+	[ -z "$output" ] || { echo "the committed a.go is not gofmt clean: $output"; return 1; }
+	run git -C "$REPO" show HEAD:b.go
+	[ "$output" = "$(printf 'package main\n\nfunc add(a int, b int) int {\n\treturn a + b\n}')" ] || {
+		echo "the committed b.go does not hold its staged content:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	run git -C "$REPO" diff --name-only
+	[ "$output" = "b.go" ] || { echo "git diff --name-only printed: $output"; return 1; }
+}
+
+@test "a goimports rewrite over unstaged edits blocks the commit" {
+	skip_unless_tool go
+	skip_unless_tool goimports
+	setup_hook_repo
+	printf 'module probe\n\ngo 1.21\n' >"$REPO/go.mod"
+	printf 'package main\n\nimport "fmt"\n\nfunc main(){fmt.Println("hi")}\n' >"$REPO/b.go"
+	git -C "$REPO" add go.mod b.go
+	printf '\nfunc sub() {}\n' >>"$REPO/b.go"
+	local stubbin="$BATS_TEST_TMPDIR/gobin"
+	write_tool_wrappers "$stubbin" go goimports
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although goimports rewrote a file with unstaged edits"; false; }
+	assert_output_holds "$output" "b.go holds unstaged edits and goimports rewrote it"
+	assert_summary_reached
+	run git -C "$REPO" show :b.go
+	[ "$output" = "$(printf 'package main\n\nimport "fmt"\n\nfunc main(){fmt.Println("hi")}')" ] || {
+		echo "the index does not hold the staged content of b.go:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "shfmt and shellcheck receive a file name that starts with a dash after --" {
+	setup_hook_repo
+	printf '#!/usr/bin/env bash\nif true;then echo hi;fi\n' >"$REPO/-n.sh"
+	git -C "$REPO" add -- -n.sh
+	local stubbin="$BATS_TEST_TMPDIR/shellbin"
+	write_dash_stub "$stubbin" shfmt -w
+	write_dash_stub "$stubbin" shellcheck --severity=error
+	write_stub "$stubbin" typos 'exit 0'
+	export DASH_LOG="$BATS_TEST_TMPDIR/args"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged -n.sh, shfmt rewrote it."
+	[ "$(cat "${DASH_LOG}_shfmt")" = "-w -- -n.sh" ] || {
+		echo "shfmt received other arguments: $(cat "${DASH_LOG}_shfmt")"
+		return 1
+	}
+	[ "$(cat "${DASH_LOG}_shellcheck")" = "--severity=error -- -n.sh" ] || {
+		echo "shellcheck received other arguments: $(cat "${DASH_LOG}_shellcheck")"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:-n.sh
+	[ "$output" = "$(printf '#!/usr/bin/env bash\nif true;then echo hi;fi\nshfmt = 1')" ] || {
+		echo "the committed -n.sh does not hold the shfmt marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "stylua and selene receive a file name that starts with a dash after --" {
+	setup_hook_repo
+	printf 'local x=1\nprint(x)\n' >"$REPO/-n.lua"
+	git -C "$REPO" add -- -n.lua
+	local stubbin="$BATS_TEST_TMPDIR/luabin"
+	write_dash_stub "$stubbin" stylua
+	write_dash_stub "$stubbin" selene
+	write_stub "$stubbin" typos 'exit 0'
+	export DASH_LOG="$BATS_TEST_TMPDIR/args"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged -n.lua, stylua rewrote it."
+	[ "$(cat "${DASH_LOG}_stylua")" = "-- -n.lua" ] || {
+		echo "stylua received other arguments: $(cat "${DASH_LOG}_stylua")"
+		return 1
+	}
+	[ "$(cat "${DASH_LOG}_selene")" = "-- -n.lua" ] || {
+		echo "selene received other arguments: $(cat "${DASH_LOG}_selene")"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:-n.lua
+	[ "$output" = "$(printf 'local x=1\nprint(x)\nstylua = 1')" ] || {
+		echo "the committed -n.lua does not hold the stylua marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "clang-format receives a file name that starts with a dash after -- and cppcheck with the ./ prefix" {
+	setup_hook_repo
+	: >"$REPO/Makefile"
+	printf 'int main(){int a=1;return a;}\n' >"$REPO/-n.c"
+	git -C "$REPO" add Makefile -- -n.c
+	local stubbin="$BATS_TEST_TMPDIR/cbin"
+	write_dash_stub "$stubbin" clang-format -i
+	write_cppcheck_stub "$stubbin"
+	write_stub "$stubbin" typos 'exit 0'
+	export DASH_LOG="$BATS_TEST_TMPDIR/args"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged -n.c, clang-format rewrote it."
+	[ "$(cat "${DASH_LOG}_clang-format")" = "-i -- -n.c" ] || {
+		echo "clang-format received other arguments: $(cat "${DASH_LOG}_clang-format")"
+		return 1
+	}
+	[ "$(cat "${DASH_LOG}_cppcheck")" = "--enable=all --error-exitcode=1 ./-n.c" ] || {
+		echo "cppcheck received other arguments: $(cat "${DASH_LOG}_cppcheck")"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:-n.c
+	[ "$output" = "$(printf 'int main(){int a=1;return a;}\nclang-format = 1')" ] || {
+		echo "the committed -n.c does not hold the clang-format marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+}
+
+@test "gofmt and goimports receive a file name that starts with a dash after --" {
+	setup_hook_repo
+	printf 'module probe\n\ngo 1.21\n' >"$REPO/go.mod"
+	printf 'package main\n\nfunc main() {}\n' >"$REPO/-n.go"
+	git -C "$REPO" add go.mod -- -n.go
+	local first="$BATS_TEST_TMPDIR/goimportsbin" second="$BATS_TEST_TMPDIR/gofmtbin"
+	write_stub "$first" go 'exit 0'
+	write_dash_stub "$first" goimports -w
+	write_stub "$first" typos 'exit 0'
+	export DASH_LOG="$BATS_TEST_TMPDIR/args"
+	run commit_with_stubbed_tools "$first"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged -n.go, goimports rewrote it."
+	[ "$(cat "${DASH_LOG}_goimports")" = "-w -- -n.go" ] || {
+		echo "goimports received other arguments: $(cat "${DASH_LOG}_goimports")"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:-n.go
+	[ "$output" = "$(printf 'package main\n\nfunc main() {}\ngoimports = 1')" ] || {
+		echo "the committed -n.go does not hold the goimports marker:"
+		printf '%s\n' "$output"
+		return 1
+	}
+	printf '\nfunc second() {}\n' >>"$REPO/-n.go"
+	git -C "$REPO" add -- -n.go
+	write_stub "$second" go 'exit 0'
+	write_dash_stub "$second" gofmt -w
+	write_stub "$second" typos 'exit 0'
+	run commit_with_stubbed_tools "$second"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "Staged -n.go, gofmt rewrote it."
+	[ "$(cat "${DASH_LOG}_gofmt")" = "-w -- -n.go" ] || {
+		echo "gofmt received other arguments: $(cat "${DASH_LOG}_gofmt")"
+		return 1
+	}
+	run git -C "$REPO" show HEAD:-n.go
+	[ "$output" = "$(printf 'package main\n\nfunc main() {}\ngoimports = 1\n\nfunc second() {}\ngofmt = 1')" ] || {
+		echo "the committed -n.go does not hold the gofmt marker:"
 		printf '%s\n' "$output"
 		return 1
 	}

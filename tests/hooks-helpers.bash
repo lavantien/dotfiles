@@ -27,6 +27,13 @@ skip_unless_pwsh() {
 	command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
 }
 
+skip_unless_windows() {
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*) return ;;
+	*) skip "windows only" ;;
+	esac
+}
+
 skip_unless_ruff() {
 	if command -v ruff >/dev/null 2>&1; then
 		return
@@ -84,6 +91,15 @@ comment_lines() {
 				}
 			}
 		}' "$1"
+}
+
+write_stub() {
+	local dir=$1 name=$2
+	shift 2
+	mkdir -p "$dir"
+	printf '#!/usr/bin/env bash\n' >"$dir/$name"
+	printf '%s\n' "$@" >>"$dir/$name"
+	chmod +x "$dir/$name"
 }
 
 write_formatter_stub() {

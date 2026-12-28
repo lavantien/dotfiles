@@ -41,7 +41,7 @@ detect_projects() {
 	[ -f "build.gradle.kts" ] && types+=("java")
 	[ -f "build.sbt" ] && types+=("scala")
 	[ -f "composer.json" ] && types+=("php")
-	[ -f "Makefile" ] && ls *.c >/dev/null 2>&1 && types+=("c")
+	[ -f "Makefile" ] && ls ./*.c >/dev/null 2>&1 && types+=("c")
 	[ -f "CMakeLists.txt" ] && types+=("cpp")
 	[ -f "meson.build" ] && types+=("cpp")
 	[ -d "frontend" ] && [ -f "frontend/package.json" ] && types+=("node-frontend")
@@ -53,7 +53,25 @@ command_exists() {
 	command -v "$1" >/dev/null 2>&1
 }
 
+npx_offline() {
+	npm_config_offline=true npx --no-install "$@"
+}
+
+tool_command() {
+	if command_exists "$1"; then
+		echo "$1"
+	elif [ "$OS" = "windows" ] && command_exists "$1.bat"; then
+		echo "$1.bat"
+	fi
+}
+
 skip_check() {
+	local skip
+	for skip in "${SKIPPED[@]}"; do
+		if [ "$skip" = "$1" ]; then
+			return 0
+		fi
+	done
 	SKIPPED+=("$1")
 }
 
@@ -62,10 +80,11 @@ staged_files() {
 }
 
 run_go_checks() {
-	echo -e "\n${YELLOW}=== Go ===${NC}"
 	local files=() f
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.go$')
 	[ ${#files[@]} -eq 0 ] && return
+
+	echo -e "\n${YELLOW}=== Go ===${NC}"
 
 	if ! command_exists go; then
 		skip_check "go not found on PATH, go format and vet skipped"
@@ -75,12 +94,14 @@ run_go_checks() {
 	snapshot_rewrites "${files[@]}"
 	if command_exists goimports; then
 		echo "Running goimports..."
-		goimports -w "${files[@]}" 2>/dev/null || true
+		goimports -w -- "${files[@]}" 2>/dev/null || true
 		stage_rewrites goimports "${files[@]}"
-	else
+	elif command_exists gofmt; then
 		echo "Running go fmt..."
-		gofmt -w "${files[@]}" 2>/dev/null || true
+		gofmt -w -- "${files[@]}" 2>/dev/null || true
 		stage_rewrites gofmt "${files[@]}"
+	else
+		skip_check "gofmt and goimports not found on PATH, go format skipped"
 	fi
 
 	if command_exists golangci-lint; then
@@ -100,7 +121,7 @@ run_rust_checks() {
 	[ ${#files[@]} -eq 0 ] && return
 	echo -e "\n${YELLOW}=== Rust ===${NC}"
 
-	local roots=() d r dup mf
+	local roots=() d r dup mf p
 	for f in "${files[@]}"; do
 		d=$(dirname "$f")
 		while [ "$d" != "." ] && [ ! -f "$d/Cargo.toml" ]; do
@@ -123,9 +144,11 @@ run_rust_checks() {
 
 	for d in "${roots[@]}"; do
 		mf=()
+		p="./$d"
+		[ "$d" != "." ] || p="."
 		for f in "${files[@]}"; do
-			case "$f" in
-			"$d"/*) mf+=("$f") ;;
+			case "./$f" in
+			"$p"/*) mf+=("$f") ;;
 			esac
 		done
 		echo "Running cargo fmt in $d..."
@@ -148,16 +171,17 @@ run_rust_checks() {
 }
 
 run_c_checks() {
-	echo -e "\n${YELLOW}=== C/C++ ===${NC}"
 	local files=() f
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.(c|h|cpp|hpp|cc|cxx)$')
 	[ ${#files[@]} -eq 0 ] && return
+
+	echo -e "\n${YELLOW}=== C/C++ ===${NC}"
 
 	if command_exists clang-format; then
 		echo "Running clang-format..."
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			[ -f "$f" ] && clang-format -i "$f" 2>/dev/null || true
+			[ -f "$f" ] && clang-format -i -- "$f" 2>/dev/null || true
 		done
 		stage_rewrites clang-format "${files[@]}"
 	else
@@ -175,42 +199,46 @@ run_c_checks() {
 
 	if command_exists cppcheck; then
 		echo "Running cppcheck..."
-		cppcheck --enable=all --error-exitcode=1 "${files[@]}" 2>/dev/null || echo -e "${YELLOW}Cppcheck warnings.${NC}"
+		local paths=()
+		for f in "${files[@]}"; do paths+=("./$f"); done
+		cppcheck --enable=all --error-exitcode=1 "${paths[@]}" 2>/dev/null || echo -e "${YELLOW}Cppcheck warnings.${NC}"
 	else
 		skip_check "cppcheck not found on PATH, C and C++ static analysis skipped"
 	fi
 }
 
 run_node_checks() {
+	local files=() f
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+	[ ${#files[@]} -eq 0 ] && return
+
 	echo -e "\n${YELLOW}=== JavaScript/TypeScript ===${NC}"
 
-	if npx --no-install prettier --version &>/dev/null 2>&1 || [ -f "node_modules/.bin/prettier" ]; then
+	if npx_offline prettier --version &>/dev/null 2>&1 || [ -f "node_modules/.bin/prettier" ]; then
 		echo "Running Prettier..."
 		if [ -f "node_modules/prettier-plugin-svelte/index.js" ] || [ -f "node_modules/prettier-plugin-svelte/dist/index.js" ]; then
 			prettier_args="--plugin=prettier-plugin-svelte"
 		else
 			prettier_args=""
 		fi
-		local files=() f
-		while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff --cached --name-only -z --diff-filter=ACMR)
 		snapshot_rewrites "${files[@]}"
-		if ! npx --no-install prettier --check . $prettier_args >/dev/null 2>&1; then
-			npx --no-install prettier --write . $prettier_args 2>&1 | head -5
+		if ! npx_offline prettier --check . $prettier_args >/dev/null 2>&1; then
+			npx_offline prettier --write . $prettier_args 2>&1 | head -5
 			stage_rewrites prettier "${files[@]}"
 			echo -e "${YELLOW}Files formatted with Prettier.${NC}"
 		fi
 	else
-		skip_check "prettier not found in the project or on PATH, javascript and typescript format skipped"
+		skip_check "prettier not found in the project, javascript and typescript format skipped"
 	fi
 
-	if npx --no-install eslint --version &>/dev/null 2>&1 || [ -f "node_modules/.bin/eslint" ]; then
+	if npx_offline eslint --version &>/dev/null 2>&1 || [ -f "node_modules/.bin/eslint" ]; then
 		echo "Running ESLint..."
-		if ! npx --no-install eslint . 2>&1; then
+		if ! npx_offline eslint . 2>&1; then
 			echo -e "${RED}ESLint errors found.${NC}"
 			FAILED=1
 		fi
 	else
-		skip_check "eslint not found in the project or on PATH, javascript and typescript lint skipped"
+		skip_check "eslint not found in the project, javascript and typescript lint skipped"
 	fi
 
 	if grep -q '"check"' package.json 2>/dev/null; then
@@ -219,9 +247,9 @@ run_node_checks() {
 			echo -e "${RED}Type check failed.${NC}"
 			FAILED=1
 		fi
-	elif npx --no-install tsc --version &>/dev/null 2>&1 && [ -f "tsconfig.json" ]; then
+	elif npx_offline tsc --version &>/dev/null 2>&1 && [ -f "tsconfig.json" ]; then
 		echo "Running tsc..."
-		npx --no-install tsc --noEmit 2>/dev/null || echo -e "${YELLOW}TypeScript errors found.${NC}"
+		npx_offline tsc --noEmit 2>/dev/null || echo -e "${YELLOW}TypeScript errors found.${NC}"
 	elif [ -f "tsconfig.json" ]; then
 		skip_check "no check script and no tsc, typescript type check skipped"
 	fi
@@ -293,7 +321,7 @@ run_python_checks() {
 
 	if [ ${#ruff[@]} -gt 0 ]; then
 		echo "Running ruff check..."
-		if ! "${ruff[@]}" check --no-fix --force-exclude -- "${files[@]}" 2>/dev/null; then
+		if ! "${ruff[@]}" check --no-fix --quiet --force-exclude -- "${files[@]}" 2>/dev/null; then
 			snapshot_rewrites "${files[@]}"
 			if ! "${ruff[@]}" check --fix --force-exclude -- "${files[@]}"; then
 				echo -e "${RED}Ruff found errors in staged python files.${NC}"
@@ -336,7 +364,11 @@ run_python_checks() {
 			fi
 		fi
 
-		if ! command_exists black && ! command_exists isort; then
+		if command_exists black && ! command_exists isort; then
+			skip_check "isort not found on PATH, python import sort skipped"
+		elif ! command_exists black && command_exists isort; then
+			skip_check "black not found on PATH, python format with black skipped"
+		elif ! command_exists black && ! command_exists isort; then
 			skip_check "black and isort not found on PATH, python format skipped"
 		fi
 	fi
@@ -385,6 +417,10 @@ run_csharp_checks() {
 }
 
 run_java_checks() {
+	local java_files=() f
+	while IFS= read -r -d '' f; do java_files+=("$f"); done < <(staged_files '\.java$')
+	[ ${#java_files[@]} -eq 0 ] && return
+
 	echo -e "\n${YELLOW}=== Java ===${NC}"
 
 	if [ -f "pom.xml" ] && command_exists mvn && grep -q "spotless" pom.xml 2>/dev/null; then
@@ -414,6 +450,10 @@ run_java_checks() {
 }
 
 run_scala_checks() {
+	local files=() f
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.scala$')
+	[ ${#files[@]} -eq 0 ] && return
+
 	echo -e "\n${YELLOW}=== Scala ===${NC}"
 
 	if [ -f "build.sbt" ] && command_exists sbt; then
@@ -451,11 +491,15 @@ run_php_checks() {
 	if [ -f "vendor/bin/phpstan" ]; then
 		echo "Running PHPStan..."
 		./vendor/bin/phpstan analyse --memory-limit=1G 2>/dev/null || echo -e "${YELLOW}PHPStan warnings.${NC}"
+	else
+		skip_check "phpstan not found in vendor/bin, php static analysis skipped"
 	fi
 
 	if [ -f "vendor/bin/psalm" ]; then
 		echo "Running Psalm..."
 		./vendor/bin/psalm --show-info=false 2>/dev/null || echo -e "${YELLOW}Psalm warnings.${NC}"
+	else
+		skip_check "psalm not found in vendor/bin, php static analysis skipped"
 	fi
 }
 
@@ -469,7 +513,7 @@ run_shell_checks() {
 		echo "Running shfmt..."
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			shfmt -w "$f" 2>/dev/null || true
+			shfmt -w -- "$f" 2>/dev/null || true
 		done
 		stage_rewrites shfmt "${files[@]}"
 	else
@@ -479,7 +523,7 @@ run_shell_checks() {
 	if command_exists shellcheck; then
 		echo "Running shellcheck..."
 		status=0
-		out=$(shellcheck --severity=error "${files[@]}" 2>&1) || status=$?
+		out=$(shellcheck --severity=error -- "${files[@]}" 2>&1) || status=$?
 		if [ "$status" -ne 0 ]; then
 			printf '%s\n' "$out"
 			echo -e "${RED}shellcheck found errors in staged shell files.${NC}"
@@ -500,7 +544,7 @@ run_lua_checks() {
 		echo "Running stylua..."
 		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			stylua "$f" 2>/dev/null || true
+			stylua -- "$f" 2>/dev/null || true
 		done
 		stage_rewrites stylua "${files[@]}"
 	else
@@ -509,25 +553,26 @@ run_lua_checks() {
 
 	if command_exists selene; then
 		echo "Running selene..."
-		selene "${files[@]}" 2>&1 || true
+		selene -- "${files[@]}" 2>&1 || true
 	else
 		skip_check "selene not found on PATH, lua lint skipped"
 	fi
 }
 
 run_scala_format_check() {
-	local files=() f
+	local files=() f scalafmt
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.scala$')
 	[ ${#files[@]} -eq 0 ] && return
 
-	if ! command_exists scalafmt; then
+	scalafmt=$(tool_command scalafmt)
+	if [ -z "$scalafmt" ]; then
 		skip_check "scalafmt not found on PATH, scala format skipped"
 		return
 	fi
 	echo -e "\n${YELLOW}=== Scala format ===${NC}"
 	echo "Running scalafmt..."
 	snapshot_rewrites "${files[@]}"
-	if scalafmt --non-interactive >/dev/null 2>&1; then
+	if "$scalafmt" --non-interactive >/dev/null 2>&1; then
 		stage_rewrites scalafmt "${files[@]}"
 	else
 		echo -e "${YELLOW}scalafmt failed, check .scalafmt.conf.${NC}"
@@ -539,8 +584,10 @@ run_php_pint_check() {
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.php$')
 	[ ${#files[@]} -eq 0 ] && return
 	[ -x "vendor/bin/pint" ] && return
+	[ -f "vendor/bin/php-cs-fixer" ] && return
 
 	if ! command_exists pint; then
+		skip_check "pint and php-cs-fixer not found on PATH or in vendor/bin, php format skipped"
 		return
 	fi
 	echo -e "\n${YELLOW}=== PHP ===${NC}"
@@ -616,8 +663,9 @@ _pre_commit_main() {
 		go) run_go_checks ;;
 		c) run_c_checks ;;
 		cpp) run_c_checks ;;
-		node | node-frontend)
-			cd frontend 2>/dev/null || cd .
+		node) run_node_checks ;;
+		node-frontend)
+			cd frontend
 			run_node_checks
 			cd "$PROJECT_ROOT"
 			;;
