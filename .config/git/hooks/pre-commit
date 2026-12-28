@@ -63,23 +63,25 @@ staged_files() {
 
 run_go_checks() {
 	echo -e "\n${YELLOW}=== Go ===${NC}"
-	local staged=$(git diff --cached --name-only --diff-filter=ACMR | grep '\.go$' || true)
-	[ -z "$staged" ] && return
+	local files=() f
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.go$')
+	[ ${#files[@]} -eq 0 ] && return
 
 	if ! command_exists go; then
 		skip_check "go not found on PATH, go format and vet skipped"
 		return
 	fi
 
+	snapshot_rewrites "${files[@]}"
 	if command_exists goimports; then
 		echo "Running goimports..."
-		echo "$staged" | xargs goimports -w 2>/dev/null || true
+		goimports -w "${files[@]}" 2>/dev/null || true
+		stage_rewrites goimports "${files[@]}"
 	else
 		echo "Running go fmt..."
-		unformatted=$(gofmt -l $staged 2>/dev/null || true)
-		[ -n "$unformatted" ] && echo "$unformatted" | xargs gofmt -w
+		gofmt -w "${files[@]}" 2>/dev/null || true
+		stage_rewrites gofmt "${files[@]}"
 	fi
-	git add $staged 2>/dev/null || true
 
 	if command_exists golangci-lint; then
 		echo "Running golangci-lint..."
@@ -98,7 +100,7 @@ run_rust_checks() {
 	[ ${#files[@]} -eq 0 ] && return
 	echo -e "\n${YELLOW}=== Rust ===${NC}"
 
-	local roots=() d r dup
+	local roots=() d r dup mf
 	for f in "${files[@]}"; do
 		d=$(dirname "$f")
 		while [ "$d" != "." ] && [ ! -f "$d/Cargo.toml" ]; do
@@ -120,10 +122,17 @@ run_rust_checks() {
 	fi
 
 	for d in "${roots[@]}"; do
+		mf=()
+		for f in "${files[@]}"; do
+			case "$f" in
+			"$d"/*) mf+=("$f") ;;
+			esac
+		done
 		echo "Running cargo fmt in $d..."
 		if ! (cd "$d" && cargo fmt --check) 2>/dev/null; then
+			snapshot_rewrites "${mf[@]}"
 			(cd "$d" && cargo fmt) 2>/dev/null || true
-			git add "${files[@]}" 2>/dev/null || true
+			stage_rewrites "cargo fmt" "${mf[@]}"
 			echo -e "${YELLOW}Files formatted. Please review.${NC}"
 		fi
 
@@ -140,21 +149,24 @@ run_rust_checks() {
 
 run_c_checks() {
 	echo -e "\n${YELLOW}=== C/C++ ===${NC}"
-	local staged=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(c|h|cpp|hpp|cc|cxx)$' || true)
-	[ -z "$staged" ] && return
+	local files=() f
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.(c|h|cpp|hpp|cc|cxx)$')
+	[ ${#files[@]} -eq 0 ] && return
 
 	if command_exists clang-format; then
 		echo "Running clang-format..."
-		for f in $staged; do
-			[ -f "$f" ] && clang-format -i "$f" 2>/dev/null && git add "$f"
+		snapshot_rewrites "${files[@]}"
+		for f in "${files[@]}"; do
+			[ -f "$f" ] && clang-format -i "$f" 2>/dev/null || true
 		done
+		stage_rewrites clang-format "${files[@]}"
 	else
 		skip_check "clang-format not found on PATH, C and C++ format skipped"
 	fi
 
 	if command_exists clang-tidy && [ -f "compile_commands.json" ]; then
 		echo "Running clang-tidy..."
-		for f in $staged; do
+		for f in "${files[@]}"; do
 			[ -f "$f" ] && clang-tidy "$f" 2>/dev/null || true
 		done
 	elif [ -f "compile_commands.json" ]; then
@@ -163,7 +175,7 @@ run_c_checks() {
 
 	if command_exists cppcheck; then
 		echo "Running cppcheck..."
-		cppcheck --enable=all --error-exitcode=1 $staged 2>/dev/null || echo -e "${YELLOW}Cppcheck warnings.${NC}"
+		cppcheck --enable=all --error-exitcode=1 "${files[@]}" 2>/dev/null || echo -e "${YELLOW}Cppcheck warnings.${NC}"
 	else
 		skip_check "cppcheck not found on PATH, C and C++ static analysis skipped"
 	fi
@@ -446,9 +458,11 @@ run_shell_checks() {
 
 	if command_exists shfmt; then
 		echo "Running shfmt..."
+		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			shfmt -w "$f" 2>/dev/null && git add "$f"
+			shfmt -w "$f" 2>/dev/null || true
 		done
+		stage_rewrites shfmt "${files[@]}"
 	else
 		skip_check "shfmt not found on PATH, shell format skipped"
 	fi
@@ -475,9 +489,11 @@ run_lua_checks() {
 	echo -e "\n${YELLOW}=== Lua ===${NC}"
 	if command_exists stylua; then
 		echo "Running stylua..."
+		snapshot_rewrites "${files[@]}"
 		for f in "${files[@]}"; do
-			stylua "$f" 2>/dev/null && git add "$f"
+			stylua "$f" 2>/dev/null || true
 		done
+		stage_rewrites stylua "${files[@]}"
 	else
 		skip_check "stylua not found on PATH, lua format skipped"
 	fi
@@ -624,6 +640,11 @@ _pre_commit_main() {
 	if [ $FAILED -eq 1 ]; then
 		echo -e "\n${RED}Pre-commit checks failed. Fix issues or use --no-verify to bypass.${NC}"
 		exit 1
+	fi
+
+	if [ ${#SKIPPED[@]} -eq 1 ]; then
+		echo -e "${YELLOW}Commit allowed, 1 check skipped, run it by hand.${NC}"
+		exit 0
 	fi
 
 	if [ ${#SKIPPED[@]} -gt 0 ]; then
