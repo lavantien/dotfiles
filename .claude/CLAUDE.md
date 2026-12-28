@@ -55,7 +55,7 @@
 
 - Dispose of and clean up every agent you do not intend to reuse as soon as it finishes, fails, or goes idle, temp agents (CI watcher) especially, or defer its cleanup explicitly.
 - TaskStop on arrival: the moment a task notification for a background agent arrives, run ListAgents and issue an explicit TaskStop for the row of that agent when it shows the state running, before anything else reuses its slot, because the idle notice of a stopped agent can arrive after its TaskStop and repeat its report.
-- When a stopped lane leaves only verification and the report, the hub runs the verification and reads the diff itself. After a lane reports, the hub compares `git status` and the diff with the report and runs the affected tests before the commit.
+- When a stopped lane leaves only verification and the report, the hub runs the verification and reads the diff itself. After a lane reports, the hub stores the report in a file under the temp folder of the fan-out, because a compaction keeps a summary only, then compares `git status` and the diff with the report and runs the affected tests before the commit.
 - Prevent self-inflicted memory leaks at all cost, and never leave a finished, failed, idle, or unused agent holding context.
 - Disposal includes the process: kill the agent's process tree and verify the OS process is gone, because a released agent with a live orphaned process is still a leak.
 - The same disposal covers project processes: on every slot recycle and at fan-out end, sweep for orphaned compilers, test binaries, mutation, and fuzz processes, kill each, and verify the OS process is gone.
@@ -64,7 +64,7 @@
 
 The unified guard cron is exactly 1 scheduled cron and covers the time the hub is idle: it fires once every 20 minutes and never more often. Run CronList before CronCreate, because a session-only cron survives a crash. No separate recurring schedules, no per-agent recurring jobs, and no throwaway guard subagents.
 
-Each firing runs all 3 checks in one pass, and the hub runs the same pass by hand at every agent notification, launch, and commit of a long turn:
+Each firing runs all 3 checks in one pass, and the hub runs the same pass by hand at every agent notification, launch, and commit of a long turn. A repository script that reads all 3 runs the pass in 1 call, because a separate agent for a check costs a spawn and a report:
 
 1. Query the glm-plan-usage quota for the current 5-hour window percentage and nothing more, never infer anything else and never scale down the world.
 2. Measure the combined working set of all project processes (compilers, test binaries, mutation, fuzz, and e2e drivers) at the 16 GB cap read from the OS at runtime.
