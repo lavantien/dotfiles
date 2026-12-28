@@ -53,6 +53,10 @@ command_exists() {
 	command -v "$1" >/dev/null 2>&1
 }
 
+skip_check() {
+	SKIPPED+=("$1")
+}
+
 staged_files() {
 	git diff --cached --name-only -z --diff-filter=ACMR | grep -zE "$1" || true
 }
@@ -61,6 +65,11 @@ run_go_checks() {
 	echo -e "\n${YELLOW}=== Go ===${NC}"
 	local staged=$(git diff --cached --name-only --diff-filter=ACMR | grep '\.go$' || true)
 	[ -z "$staged" ] && return
+
+	if ! command_exists go; then
+		skip_check "go not found on PATH, go format and vet skipped"
+		return
+	fi
 
 	if command_exists goimports; then
 		echo "Running goimports..."
@@ -75,6 +84,8 @@ run_go_checks() {
 	if command_exists golangci-lint; then
 		echo "Running golangci-lint..."
 		golangci-lint run --no-config ./... 2>/dev/null || echo -e "${YELLOW}Lint warnings found.${NC}"
+	else
+		skip_check "golangci-lint not found on PATH, go lint skipped"
 	fi
 
 	echo "Running go vet..."
@@ -100,6 +111,11 @@ run_rust_checks() {
 	done
 	if [ ${#roots[@]} -eq 0 ]; then
 		echo "no Cargo.toml above staged rust files, skipping cargo gates"
+		return
+	fi
+
+	if ! command_exists cargo; then
+		skip_check "cargo not found on PATH, rust format, lint and check skipped"
 		return
 	fi
 
@@ -132,6 +148,8 @@ run_c_checks() {
 		for f in $staged; do
 			[ -f "$f" ] && clang-format -i "$f" 2>/dev/null && git add "$f"
 		done
+	else
+		skip_check "clang-format not found on PATH, C and C++ format skipped"
 	fi
 
 	if command_exists clang-tidy && [ -f "compile_commands.json" ]; then
@@ -139,11 +157,15 @@ run_c_checks() {
 		for f in $staged; do
 			[ -f "$f" ] && clang-tidy "$f" 2>/dev/null || true
 		done
+	elif [ -f "compile_commands.json" ]; then
+		skip_check "clang-tidy not found on PATH, C and C++ tidy check skipped"
 	fi
 
 	if command_exists cppcheck; then
 		echo "Running cppcheck..."
 		cppcheck --enable=all --error-exitcode=1 $staged 2>/dev/null || echo -e "${YELLOW}Cppcheck warnings.${NC}"
+	else
+		skip_check "cppcheck not found on PATH, C and C++ static analysis skipped"
 	fi
 }
 
@@ -162,14 +184,18 @@ run_node_checks() {
 			git add . 2>/dev/null || true
 			echo -e "${YELLOW}Files formatted with Prettier.${NC}"
 		fi
+	else
+		skip_check "prettier not found in the project or on PATH, javascript and typescript format skipped"
 	fi
 
 	if npx --no-install eslint --version &>/dev/null 2>&1 || [ -f "node_modules/.bin/eslint" ]; then
 		echo "Running ESLint..."
-		if ! npx --no-install eslint . 2>&1 | head -20; then
+		if ! npx --no-install eslint . 2>&1; then
 			echo -e "${RED}ESLint errors found.${NC}"
 			FAILED=1
 		fi
+	else
+		skip_check "eslint not found in the project or on PATH, javascript and typescript lint skipped"
 	fi
 
 	if grep -q '"check"' package.json 2>/dev/null; then
@@ -181,6 +207,8 @@ run_node_checks() {
 	elif npx --no-install tsc --version &>/dev/null 2>&1 && [ -f "tsconfig.json" ]; then
 		echo "Running tsc..."
 		npx --no-install tsc --noEmit 2>/dev/null || echo -e "${YELLOW}TypeScript errors found.${NC}"
+	elif [ -f "tsconfig.json" ]; then
+		skip_check "no check script and no tsc, typescript type check skipped"
 	fi
 }
 
@@ -238,11 +266,21 @@ run_python_checks() {
 	while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '\.py$')
 	[ ${#files[@]} -eq 0 ] && return
 
+	local ruff=()
 	if command_exists ruff; then
+		ruff=(ruff)
+	elif command_exists uvx && uvx --offline ruff --version >/dev/null 2>&1; then
+		ruff=(uvx --offline ruff)
+		echo "Running ruff from the uv cache..."
+	else
+		skip_check "ruff not found on PATH or in the uv cache, python lint skipped"
+	fi
+
+	if [ ${#ruff[@]} -gt 0 ]; then
 		echo "Running ruff check..."
-		if ! ruff check --no-fix --force-exclude -- "${files[@]}" 2>/dev/null; then
+		if ! "${ruff[@]}" check --no-fix --force-exclude -- "${files[@]}" 2>/dev/null; then
 			snapshot_rewrites "${files[@]}"
-			if ! ruff check --fix --force-exclude -- "${files[@]}"; then
+			if ! "${ruff[@]}" check --fix --force-exclude -- "${files[@]}"; then
 				echo -e "${RED}Ruff found errors in staged python files.${NC}"
 				FAILED=1
 			fi
@@ -251,14 +289,14 @@ run_python_checks() {
 
 		echo "Running ruff format..."
 		snapshot_rewrites "${files[@]}"
-		if ! ruff format --force-exclude -- "${files[@]}"; then
+		if ! "${ruff[@]}" format --force-exclude -- "${files[@]}"; then
 			echo -e "${RED}Ruff format failed on staged python files.${NC}"
 			FAILED=1
 		fi
 		stage_rewrites "ruff format" "${files[@]}"
 	fi
 
-	if ! command_exists ruff; then
+	if [ ${#ruff[@]} -eq 0 ]; then
 		if command_exists black; then
 			echo "Running black..."
 			snapshot_rewrites "${files[@]}"
@@ -282,11 +320,17 @@ run_python_checks() {
 				stage_rewrites isort "${files[@]}"
 			fi
 		fi
+
+		if ! command_exists black && ! command_exists isort; then
+			skip_check "black and isort not found on PATH, python format skipped"
+		fi
 	fi
 
 	if command_exists mypy; then
 		echo "Running mypy..."
 		mypy -- "${files[@]}" 2>/dev/null || echo -e "${YELLOW}Type check warnings.${NC}"
+	else
+		skip_check "mypy not found on PATH, python type check skipped"
 	fi
 }
 
@@ -297,6 +341,7 @@ run_csharp_checks() {
 	[ -z "$staged" ] && return
 
 	if ! command_exists dotnet; then
+		skip_check "dotnet not found on PATH, C# format and build skipped"
 		return
 	fi
 
@@ -327,7 +372,7 @@ run_csharp_checks() {
 run_java_checks() {
 	echo -e "\n${YELLOW}=== Java ===${NC}"
 
-	if [ -f "pom.xml" ] && grep -q "spotless" pom.xml 2>/dev/null; then
+	if [ -f "pom.xml" ] && command_exists mvn && grep -q "spotless" pom.xml 2>/dev/null; then
 		echo "Running spotless check..."
 		mvn spotless:check 2>/dev/null || {
 			mvn spotless:apply 2>/dev/null
@@ -338,11 +383,15 @@ run_java_checks() {
 	if command_exists google-java-format; then
 		echo "Running google-java-format..."
 		google-java-format --replace 2>/dev/null || true
+	else
+		skip_check "google-java-format not found on PATH, java format skipped"
 	fi
 
 	if [ -f "pom.xml" ] && command_exists mvn; then
 		echo "Running checkstyle..."
 		mvn checkstyle:check 2>/dev/null || echo -e "${YELLOW}Checkstyle warnings.${NC}"
+	elif [ -f "pom.xml" ]; then
+		skip_check "mvn not found on PATH, maven checks skipped"
 	fi
 }
 
@@ -352,6 +401,8 @@ run_scala_checks() {
 	if [ -f "build.sbt" ] && command_exists sbt; then
 		echo "Running sbt compile..."
 		sbt compile 2>/dev/null || echo -e "${YELLOW}Compilation warnings.${NC}"
+	elif [ -f "build.sbt" ]; then
+		skip_check "sbt not found on PATH, scala compile check skipped"
 	fi
 }
 
@@ -398,6 +449,8 @@ run_shell_checks() {
 		for f in "${files[@]}"; do
 			shfmt -w "$f" 2>/dev/null && git add "$f"
 		done
+	else
+		skip_check "shfmt not found on PATH, shell format skipped"
 	fi
 
 	if command_exists shellcheck; then
@@ -405,10 +458,12 @@ run_shell_checks() {
 		status=0
 		out=$(shellcheck --severity=error "${files[@]}" 2>&1) || status=$?
 		if [ "$status" -ne 0 ]; then
-			printf '%s\n' "$out" | head -40
+			printf '%s\n' "$out"
 			echo -e "${RED}shellcheck found errors in staged shell files.${NC}"
 			FAILED=1
 		fi
+	else
+		skip_check "shellcheck not found on PATH, shell lint skipped"
 	fi
 }
 
@@ -423,11 +478,15 @@ run_lua_checks() {
 		for f in "${files[@]}"; do
 			stylua "$f" 2>/dev/null && git add "$f"
 		done
+	else
+		skip_check "stylua not found on PATH, lua format skipped"
 	fi
 
 	if command_exists selene; then
 		echo "Running selene..."
-		selene "${files[@]}" 2>&1 | head -30
+		selene "${files[@]}" 2>&1 || true
+	else
+		skip_check "selene not found on PATH, lua lint skipped"
 	fi
 }
 
@@ -437,6 +496,7 @@ run_scala_format_check() {
 	[ ${#files[@]} -eq 0 ] && return
 
 	if ! command_exists scalafmt; then
+		skip_check "scalafmt not found on PATH, scala format skipped"
 		return
 	fi
 	echo -e "\n${YELLOW}=== Scala format ===${NC}"
@@ -474,10 +534,12 @@ run_powershell_checks() {
 		return
 	fi
 	if ! command_exists pwsh; then
+		skip_check "pwsh not found on PATH, PowerShell lint skipped"
 		return
 	fi
 
 	if ! pwsh -NoProfile -Command 'exit [int](-not (Get-Module -ListAvailable PSScriptAnalyzer))' >/dev/null 2>&1; then
+		skip_check "PSScriptAnalyzer not installed, PowerShell lint skipped"
 		return
 	fi
 	echo -e "\n${YELLOW}=== PowerShell ===${NC}"
@@ -493,6 +555,7 @@ _pre_commit_main() {
 	echo -e "${BLUE}Pre-commit checks...${NC}"
 
 	FAILED=0
+	SKIPPED=()
 	PROJECT_ROOT=$(git rev-parse --show-toplevel)
 	cd "$PROJECT_ROOT"
 
@@ -504,7 +567,7 @@ _pre_commit_main() {
 			SPELL_STATUS=0
 			SPELL_OUT=$(typos --force-exclude -- "${STAGED_SPELL[@]}" 2>&1) || SPELL_STATUS=$?
 			if [ $SPELL_STATUS -ne 0 ]; then
-				echo "$SPELL_OUT" | head -30
+				echo "$SPELL_OUT"
 				if [ $SPELL_STATUS -eq 2 ]; then
 					echo -e "${RED}Spelling errors found in staged files.${NC}"
 				else
@@ -513,6 +576,8 @@ _pre_commit_main() {
 				FAILED=1
 			fi
 		fi
+	elif [ -n "$(git diff --cached --name-only --diff-filter=ACMR)" ]; then
+		skip_check "typos not found on PATH, spell check skipped"
 	fi
 
 	PROJECTS=($(detect_projects))
@@ -549,9 +614,21 @@ _pre_commit_main() {
 	run_php_pint_check
 	run_powershell_checks
 
+	if [ ${#SKIPPED[@]} -gt 0 ]; then
+		echo -e "\n${YELLOW}Skipped checks:${NC}"
+		for skip in "${SKIPPED[@]}"; do
+			echo -e "${YELLOW}- $skip${NC}"
+		done
+	fi
+
 	if [ $FAILED -eq 1 ]; then
 		echo -e "\n${RED}Pre-commit checks failed. Fix issues or use --no-verify to bypass.${NC}"
 		exit 1
+	fi
+
+	if [ ${#SKIPPED[@]} -gt 0 ]; then
+		echo -e "${YELLOW}Commit allowed, ${#SKIPPED[@]} checks skipped, run each by hand.${NC}"
+		exit 0
 	fi
 
 	echo -e "${GREEN}All checks passed!${NC}"

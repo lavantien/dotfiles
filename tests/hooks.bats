@@ -33,12 +33,34 @@ skip_unless_pwsh() {
 	command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
 }
 
+skip_unless_ruff() {
+	if command -v ruff >/dev/null 2>&1; then
+		return
+	fi
+	if command -v uvx >/dev/null 2>&1 && uvx --offline ruff --version >/dev/null 2>&1; then
+		return
+	fi
+	skip "ruff not installed and not in the uv cache"
+}
+
 assert_summary_reached() {
 	[[ "$output" == *"Pre-commit checks failed"* ]] || {
 		echo "the hook stopped before its summary:"
 		printf '%s\n' "$output"
 		return 1
 	}
+}
+
+assert_output_holds() {
+	local text=$1 line
+	shift
+	for line in "$@"; do
+		[[ "$text" == *"$line"* ]] || {
+			echo "the hook did not print: $line"
+			printf '%s\n' "$text"
+			return 1
+		}
+	done
 }
 
 commit_with_stubbed_tools() {
@@ -438,7 +460,7 @@ EOF
 }
 
 @test "pre-commit stages the files that ruff check --fix rewrote" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import sys\nimport os\n\n\ndef main():\n    print("hi")\n    sys.exit(0)\n' >"$REPO/app.py"
@@ -456,7 +478,7 @@ EOF
 }
 
 @test "pre-commit stages the rewrite of a python file under an ignored folder" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'gen/\n' >"$REPO/.gitignore"
@@ -472,7 +494,7 @@ EOF
 }
 
 @test "pre-commit blocks the commit when ruff errors remain after the fix" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import sys\nimport os\n\n\ndef main():\n    print(missing)\n    sys.exit(0)\n' >"$REPO/app.py"
@@ -489,7 +511,7 @@ EOF
 }
 
 @test "pre-commit commits a formatted file after ruff check --fix rewrote it" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import os\n\n\ndef main():\n    print("hi")\n' >"$REPO/app.py"
@@ -505,7 +527,7 @@ EOF
 }
 
 @test "pre-commit leaves an unstaged edit out of a blocked commit" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	git -C "$REPO" commit -q -m "fix: seed the trunk"
@@ -526,7 +548,7 @@ EOF
 }
 
 @test "pre-commit stages only the file that the ruff fix rewrote" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'print("clean")\n' >"$REPO/a.py"
@@ -545,7 +567,7 @@ EOF
 }
 
 @test "pre-commit blocks a commit when ruff fixes a file that holds unstaged edits" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import os\n\n\ndef main():\n    print("hi")\n' >"$REPO/app.py"
@@ -563,7 +585,7 @@ EOF
 }
 
 @test "pre-commit stages the ruff fix when the project config turns fixing on" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	printf '[tool.ruff]\nfix = true\n' >"$REPO/pyproject.toml"
 	printf 'import sys\nimport os\n\n\ndef main():\n    print("hi")\n    sys.exit(0)\n' >"$REPO/app.py"
@@ -577,7 +599,7 @@ EOF
 }
 
 @test "pre-commit keeps a staged python file that the project config excludes" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	printf '[tool.ruff]\nextend-exclude = ["vendor"]\n' >"$REPO/pyproject.toml"
 	mkdir "$REPO/vendor"
@@ -605,7 +627,7 @@ EOF
 }
 
 @test "pre-commit ends with its summary when ruff cannot format a staged file" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'def main(:\n    print("hi")\n' >"$REPO/app.py"
@@ -645,7 +667,7 @@ EOF
 }
 
 @test "pre-commit checks a staged python file whose path holds a space" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import sys\nimport os\n\n\ndef main():\n    print("hi")\n    sys.exit(0)\n' >"$REPO/my app.py"
@@ -744,7 +766,7 @@ EOF
 }
 
 @test "pre-commit commits a fixed file whose index keeps CRLF" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import sys\r\nimport os\r\n\r\n\r\ndef main():\r\n    print("hi")\r\n    sys.exit(0)\r\n' >"$REPO/app.py"
@@ -762,7 +784,7 @@ EOF
 }
 
 @test "pre-commit checks a staged python file whose name starts with a dash" {
-	command -v ruff >/dev/null 2>&1 || skip "ruff not installed"
+	skip_unless_ruff
 	setup_hook_repo
 	: >"$REPO/requirements.txt"
 	printf 'import sys\nimport os\n\n\ndef main():\n    print("hi")\n    sys.exit(0)\n' >"$REPO/-n.py"
@@ -840,6 +862,150 @@ stage_with_refused_add() {
 	[[ "$output" != *"Staged app.py"* ]] || { echo "the hook reported a staging step that never happened"; return 1; }
 	run git -C "$dir" show :app.py
 	[[ "$output" == *'print("hi")'* ]] || { echo "the index changed although the staging step failed"; return 1; }
+}
+
+@test "pre-commit names the python checks it skips when no python tool is installed" {
+	setup_hook_repo
+	: >"$REPO/requirements.txt"
+	printf 'print("hi")\n' >"$REPO/app.py"
+	git -C "$REPO" add requirements.txt app.py
+	local stubbin="$BATS_TEST_TMPDIR/nobin"
+	mkdir -p "$stubbin"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" \
+		"- ruff not found on PATH or in the uv cache, python lint skipped" \
+		"- black and isort not found on PATH, python format skipped" \
+		"- mypy not found on PATH, python type check skipped" \
+		"Commit allowed,"
+	[[ "$output" != *"All checks passed!"* ]] || { echo "the hook reported a full pass over skipped checks"; return 1; }
+}
+
+@test "pre-commit runs ruff from the uv cache when ruff is not on PATH" {
+	setup_hook_repo
+	: >"$REPO/requirements.txt"
+	printf 'print("hi")\n' >"$REPO/app.py"
+	git -C "$REPO" add requirements.txt app.py
+	local uvxbin="$BATS_TEST_TMPDIR/uvxbin" ruffbin="$BATS_TEST_TMPDIR/ruffbin" log="$BATS_TEST_TMPDIR/uvx.log" call
+	mkdir -p "$uvxbin"
+	write_formatter_stub "$ruffbin" ruff
+	: >"$log"
+	printf '%s\n' \
+		'#!/usr/bin/env bash' \
+		'printf "%s\n" "$*" >> "$UVX_LOG"' \
+		'[ "${@: -1}" != --version ] || exit 0' \
+		'shift' \
+		'exec "$RUFF_STUB/$1" "${@:2}"' \
+		>"$uvxbin/uvx"
+	chmod +x "$uvxbin/uvx"
+	export UVX_LOG="$log" RUFF_STUB="$ruffbin"
+	run commit_with_stubbed_tools "$uvxbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "ruff from the uv cache"
+	for call in "--offline ruff --version" \
+		"--offline ruff check --no-fix --force-exclude -- app.py" \
+		"--offline ruff format --force-exclude -- app.py"; do
+		grep -qx -F -- "$call" "$log" || { echo "uvx never got: $call"; cat "$log"; return 1; }
+	done
+	run git -C "$REPO" show HEAD:app.py
+	[[ "$output" == *"ruff = 1"* ]] || { echo "the committed file does not hold the line of the ruff stub"; return 1; }
+}
+
+@test "pre-commit names the ruff skip when the uv cache holds no ruff" {
+	setup_hook_repo
+	: >"$REPO/requirements.txt"
+	printf 'print("hi")\n' >"$REPO/app.py"
+	git -C "$REPO" add requirements.txt app.py
+	local stubbin="$BATS_TEST_TMPDIR/uvxbin"
+	mkdir -p "$stubbin"
+	printf '%s\n' '#!/usr/bin/env bash' 'exit 1' >"$stubbin/uvx"
+	chmod +x "$stubbin/uvx"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	assert_output_holds "$output" "- ruff not found on PATH or in the uv cache, python lint skipped"
+	[[ "$output" != *"ruff from the uv cache"* ]] || { echo "the hook reported a ruff run from an empty uv cache"; return 1; }
+	run git -C "$REPO" show HEAD:app.py
+	[ "$output" = 'print("hi")' ] || { echo "the committed file changed without a ruff run: $output"; return 1; }
+}
+
+@test "pre-commit names every check it skips on a machine without tools" {
+	setup_hook_repo
+	mkdir -p "$REPO/crate/src"
+	touch "$REPO/crate/Cargo.toml" "$REPO/crate/src/a.rs" "$REPO/app.py" "$REPO/bad.sh" \
+		"$REPO/t.lua" "$REPO/a.c" "$REPO/Makefile" "$REPO/compile_commands.json" \
+		"$REPO/package.json" "$REPO/a.js" "$REPO/tsconfig.json" "$REPO/go.mod" "$REPO/a.go" \
+		"$REPO/A.java" "$REPO/build.sbt" "$REPO/S.scala" "$REPO/a.cs" "$REPO/s.ps1"
+	printf '<project>\n<spotless.maven.plugin.version>2.43.0</spotless.maven.plugin.version>\n</project>\n' >"$REPO/pom.xml"
+	git -C "$REPO" add .
+	local bare tool
+	bare="/usr/bin:$(dirname "$(command -v git)")"
+	for tool in typos go cargo npx dotnet mvn google-java-format sbt shfmt shellcheck stylua selene scalafmt pwsh; do
+		if (PATH="$bare" command -v "$tool") >/dev/null 2>&1; then
+			skip "$tool is on the reduced PATH"
+		fi
+	done
+	run env PATH="$bare" git -C "$REPO" commit -q -m "fix: fresh machine commit"
+	[ "$status" -eq 0 ] || { echo "exit $status: $output"; false; }
+	local lines=(
+		"- typos not found on PATH, spell check skipped"
+		"- go not found on PATH, go format and vet skipped"
+		"- cargo not found on PATH, rust format, lint and check skipped"
+		"- clang-format not found on PATH, C and C++ format skipped"
+		"- clang-tidy not found on PATH, C and C++ tidy check skipped"
+		"- cppcheck not found on PATH, C and C++ static analysis skipped"
+		"- prettier not found in the project or on PATH, javascript and typescript format skipped"
+		"- eslint not found in the project or on PATH, javascript and typescript lint skipped"
+		"- no check script and no tsc, typescript type check skipped"
+		"- dotnet not found on PATH, C# format and build skipped"
+		"- mvn not found on PATH, maven checks skipped"
+		"- google-java-format not found on PATH, java format skipped"
+		"- sbt not found on PATH, scala compile check skipped"
+		"- shfmt not found on PATH, shell format skipped"
+		"- shellcheck not found on PATH, shell lint skipped"
+		"- stylua not found on PATH, lua format skipped"
+		"- selene not found on PATH, lua lint skipped"
+		"- scalafmt not found on PATH, scala format skipped"
+	)
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*) lines+=("- pwsh not found on PATH, PowerShell lint skipped") ;;
+	esac
+	assert_output_holds "$output" "${lines[@]}" "Commit allowed, ${#lines[@]} checks skipped, run each by hand."
+	[[ "$output" != *"All checks passed!"* ]] || { echo "the hook reported a full pass over skipped checks"; return 1; }
+}
+
+@test "pre-commit prints the whole spell check output" {
+	setup_hook_repo
+	local stubbin="$BATS_TEST_TMPDIR/typosbin"
+	mkdir -p "$stubbin"
+	printf '%s\n' \
+		'#!/usr/bin/env bash' \
+		'for n in $(seq 40); do' \
+		'	echo "error: spelling line $n"' \
+		'done' \
+		'exit 2' \
+		>"$stubbin/typos"
+	chmod +x "$stubbin/typos"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although typos exited 2"; false; }
+	assert_output_holds "$output" "spelling line 40" "Spelling errors found in staged files."
+}
+
+@test "pre-commit blocks the commit when eslint exits with an error" {
+	setup_hook_repo
+	echo '{}' >"$REPO/package.json"
+	echo 'const ok = 1;' >"$REPO/clean.js"
+	git -C "$REPO" add package.json clean.js
+	local stubbin="$BATS_TEST_TMPDIR/npxbin"
+	mkdir -p "$stubbin"
+	printf '%s\n' \
+		'#!/usr/bin/env bash' \
+		'[ "$*" != "--no-install eslint ." ] || { echo "eslint stub error"; exit 1; }' \
+		'exit 0' \
+		>"$stubbin/npx"
+	chmod +x "$stubbin/npx"
+	run commit_with_stubbed_tools "$stubbin"
+	[ "$status" -ne 0 ] || { echo "the commit passed although eslint exited 1"; false; }
+	assert_output_holds "$output" "ESLint errors found" "eslint stub error" "Pre-commit checks failed"
 }
 
 @test "the pre-commit hook is shfmt formatted" {
