@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file, newest first. O
 
 ## [Unreleased]
 
+The dotfiles serve Claude Code only. OpenCode is retired. The platform templates under `.config/opencode` are gone, and deploy no longer merges MCP servers into `~/.config/opencode/opencode.json`. Bootstrap no longer installs the OpenCode CLI and the context7 and playwright npm packages it consumed. The update-all scripts no longer update OpenCode. Repomix is removed with it. Bootstrap no longer installs its npm package. The Claude settings template no longer enables its 3 plugins. The retired keys file deletes their entries from the live settings. The files scripts/deploy.ps1, scripts/deploy.sh, lib/json-merge.sh, scripts/uninstall.sh, scripts/update-all.sh, tests/lifecycle.bats, bootstrap.ps1, bootstrap.sh, lib/common.ps1, and the 3 bootstrap platform files carry no comments.
+
+The protocol runs mutation testing sparingly and only on the high cost paths of the core logic, the functions where a wrong result still looks valid and costs money, safety, or data. Mutation testing never runs on test code or on the playground folder. Development speed comes first with enough accuracy judged per task, so no test is written for the sake of having it.
+
 The pre-commit hook runs its 3 ruff steps with `--force-exclude`, so a staged python file that the project config lists under `exclude` or `extend-exclude` stays out of ruff and keeps its bytes through the commit.
 
 After a formatter rewrote a staged python file under an ignored folder, `git add` refused the path, so the commit was blocked and the working copy stayed rewritten. The staging step now runs `git add` with `-f`, which lifts the ignore check for the file that was already staged.

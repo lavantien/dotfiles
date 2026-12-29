@@ -2,7 +2,7 @@
 
 [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](https://github.com/lavantien/dotfiles) [![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)](https://github.com/lavantien/dotfiles) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-The repo deploys a Universal SWE dotfiles for both linux/windows. Neovim, wezterm/winterm, zsh/pwsh, git hooks, claudecode/opencode. Preconfig dev env bootstrap/deploy, 1 single command to update all packages, healthcheck, backup/restore, the maintenance scripts, and a typst books corpus used for offline grounding and as the opening book for the meta-harness. The supported platforms are Ubuntu 26.04+ and Windows 11 with pwsh7+. Bootstrap and deploy are idempotent, rerunning them converges the machine, this repo is the source of truth.
+The repo deploys a Universal SWE dotfiles for both linux/windows. Neovim, wezterm/winterm, zsh/pwsh, git hooks, claudecode. Preconfig dev env bootstrap/deploy, 1 single command to update all packages, healthcheck, backup/restore, the maintenance scripts, and a typst books corpus used for offline grounding and as the opening book for the meta-harness. The supported platforms are Ubuntu 26.04+ and Windows 11 with pwsh7+. Bootstrap and deploy are idempotent, rerunning them converges the machine, this repo is the source of truth.
 
 Here are some quick common prompts ready for yanking:
 
@@ -48,9 +48,9 @@ Here are some quick common prompts ready for yanking:
 
 The editor stack pairs Neovim 0.13+ with WezTerm. Neovim uses the builtin vim.pack manager with a committed lockfile, LSP and Treesitter setup, native completion, and the builtin directory browser. Bootstrap installs Neovim through the snap edge channel, which delivers the 0.13 nightlies, with a brew or apt fallback on hosts without snap. WezTerm runs the IosevkaTerm Nerd Font, which bootstrap installs on both platforms. The Rose Pine theme colors nvim, WezTerm, and the bat previews inside nvim.
 
-Language tooling covers the servers and parsers enabled in `.config/nvim/init.lua` plus a CLI toolset installed by the bootstrap scripts: fzf, yazi, zoxide, bat, eza, lazygit, gh, ripgrep, fd, sqlite, tokei, btop, repomix, docker-compose, helm, and kubectl.
+Language tooling covers the servers and parsers enabled in `.config/nvim/init.lua` plus a CLI toolset installed by the bootstrap scripts: fzf, yazi, zoxide, bat, eza, lazygit, gh, ripgrep, fd, sqlite, tokei, btop, docker-compose, helm, and kubectl.
 
-AI-native development covers Claude Code and OpenCode. The MCP servers are context7, playwright, and repomix. One git pre-commit and commit-msg hook set serves both platforms and is described under hooks below. A statusline hook runs from one bash script on both platforms and is registered by the settings injection. Sessions ground offline on the books corpus described below.
+AI-native development covers Claude Code. The settings template enables the context7 and playwright plugins. One git pre-commit and commit-msg hook set serves both platforms and is described under hooks below. A statusline hook runs from one bash script on both platforms and is registered by the settings injection. Sessions ground offline on the books corpus described below.
 
 Automation keeps safety: bootstrap and update-all are idempotent and safe to run multiple times, they auto-detect the environment and skip cleanly when a tool is unavailable, and timestamped backup and restore wrap major changes.
 
@@ -104,8 +104,8 @@ up  # Runs update-all
 
 | Entry         | Holds                                                                                                                                                                      |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.claude/`    | Claude Code config: CLAUDE.md, BOOKS.md, settings templates, keybindings.json, statusline.sh, quality-check twins, tdd-guard, and books/ holding the typst corpus         |
-| `.config/`    | Tool configs deployed to the XDG config dir: nvim (init.lua plus lockfile), wezterm, git hooks, opencode platform templates                                                |
+| `.claude/`    | Claude Code config: CLAUDE.md, BOOKS.md, settings templates, keybindings.json, statusline.sh, quality-check twins, tdd-guard, and books/ holding the typst corpus          |
+| `.config/`    | Tool configs deployed to the XDG config dir: nvim (init.lua plus lockfile), wezterm, git hooks                                                                             |
 | `.vscode/`    | VS Code settings                                                                                                                                                           |
 | `assets/`     | WezTerm background wallpapers, deployed to ~/assets                                                                                                                        |
 | `bootstrap/`  | bootstrap.sh and bootstrap.ps1, per-platform install scripts, and lib/ helpers                                                                                             |
@@ -120,9 +120,9 @@ The root also carries README.md, CHANGELOG.md, DOCKER_K8S.md, LICENSE, the Makef
 
 ## Available commands
 
-`scripts/allow.sh` runs once after cloning and makes every tracked shell script executable. `bootstrap/bootstrap.sh` and `bootstrap/bootstrap.ps1` are the entry point for initial setup: they install package managers, SDKs, LSPs, and tools, then deploy configs. `scripts/deploy.sh` and `scripts/deploy.ps1` handle config and script deployment (Neovim, git hooks, gitconfig, shell, Claude Code settings, OpenCode MCPs, ~/dev scripts, books grounding), with their options listed under deploy options below. Deploy also migrates a legacy `~/.wezterm.lua` into `~/.config/wezterm/`.
+`scripts/allow.sh` runs once after cloning and makes every tracked shell script executable. `bootstrap/bootstrap.sh` and `bootstrap/bootstrap.ps1` are the entry point for initial setup: they install package managers, SDKs, LSPs, and tools, then deploy configs. `scripts/deploy.sh` and `scripts/deploy.ps1` handle config and script deployment (Neovim, git hooks, gitconfig, shell, Claude Code settings, ~/dev scripts, books grounding), with their options listed under deploy options below. Deploy also migrates a legacy `~/.wezterm.lua` into `~/.config/wezterm/`.
 
-Maintenance goes through `scripts/update-all.sh` and `scripts/update-all.ps1`, aliased `up`. They update the system package managers (apt, dnf, pacman, zypper, brew, snap, flatpak), the language managers (npm, yarn, pnpm, bun, gup, rustup, cargo, dotnet tools, pip, poetry, uv, composer, spin), and the AI CLIs (Neovim plugins and parsers, Claude Code, OpenCode). On Unix the npm step also removes invalid dot-prefixed global packages that npm cannot uninstall itself, and on Windows every manager section reports success only when all of its commands exit with code 0, the run stops before updating when free space on the temp or profile drive drops below 10 GB, and the elevated winget batch prints a live progress line with the completed command count, the elapsed time, and the latest winget output, and the line turns yellow when the batch makes no progress for 5 minutes. `scripts/update.sh` pulls the live configs (bash aliases, zshrc, gitconfig, wezterm config) back into the repo. `scripts/git-update-repos.sh` and `scripts/git-update-repos.ps1` clone or update every GitHub repo through the gh CLI, with `-u` for the username, `-d` for the base dir, and `-s` for SSH. `git-clone-all.sh` clones every repo of a GitHub user or org and is re-runnable to collect new repos and pull updates. `scripts/healthcheck.sh` and `scripts/healthcheck.ps1` verify tools, configs, and git hooks, with `--format json` emitting machine-readable results on stdout. `scripts/backup.sh` and `scripts/backup.ps1` create a timestamped backup before major changes and `scripts/restore.sh` and `scripts/restore.ps1` roll one back. `scripts/uninstall.sh` and `scripts/uninstall.ps1` remove deployed configs and keep installed packages.
+Maintenance goes through `scripts/update-all.sh` and `scripts/update-all.ps1`, aliased `up`. They update the system package managers (apt, dnf, pacman, zypper, brew, snap, flatpak), the language managers (npm, yarn, pnpm, bun, gup, rustup, cargo, dotnet tools, pip, poetry, uv, composer, spin), and the AI CLIs (Neovim plugins and parsers, Claude Code). On Unix the npm step also removes invalid dot-prefixed global packages that npm cannot uninstall itself, and on Windows every manager section reports success only when all of its commands exit with code 0, the run stops before updating when free space on the temp or profile drive drops below 10 GB, and the elevated winget batch prints a live progress line with the completed command count, the elapsed time, and the latest winget output, and the line turns yellow when the batch makes no progress for 5 minutes. `scripts/update.sh` pulls the live configs (bash aliases, zshrc, gitconfig, wezterm config) back into the repo. `scripts/git-update-repos.sh` and `scripts/git-update-repos.ps1` clone or update every GitHub repo through the gh CLI, with `-u` for the username, `-d` for the base dir, and `-s` for SSH. `git-clone-all.sh` clones every repo of a GitHub user or org and is re-runnable to collect new repos and pull updates. `scripts/healthcheck.sh` and `scripts/healthcheck.ps1` verify tools, configs, and git hooks, with `--format json` emitting machine-readable results on stdout. `scripts/backup.sh` and `scripts/backup.ps1` create a timestamped backup before major changes and `scripts/restore.sh` and `scripts/restore.ps1` roll one back. `scripts/uninstall.sh` and `scripts/uninstall.ps1` remove deployed configs and keep installed packages.
 
 Two Windows one-offs clean up package manager damage: `scripts/cleanup-npm-trash.ps1` removes invalid dot-prefixed npm global packages that npm cannot uninstall itself, and `scripts/cleanup-scoop-path.ps1` strips redundant scoop app paths from the user PATH while keeping the shims and nodejs.
 
@@ -233,11 +233,7 @@ The enabled servers and parsers are listed in `.config/nvim/init.lua`, which is 
 
 ### CLI tools
 
-The everyday CLI set is fzf, yazi, zoxide, bat, eza, lazygit, gh, ripgrep, fd, sqlite, tokei, btop, repomix, docker-compose, helm, and kubectl. The install set also covers difftastic, jq, bats, unzip, oh-my-posh, and mermaid-cli, with the per-platform install lists living in `bootstrap/bootstrap.sh`, `bootstrap/platforms/`, and `bootstrap/bootstrap.ps1`. docker-compose on Windows comes with Docker Desktop, see [DOCKER_K8S.md](DOCKER_K8S.md).
-
-### MCP servers (Claude Code and OpenCode)
-
-The MCP servers are context7, playwright, and repomix.
+The everyday CLI set is fzf, yazi, zoxide, bat, eza, lazygit, gh, ripgrep, fd, sqlite, tokei, btop, docker-compose, helm, and kubectl. The install set also covers difftastic, jq, bats, unzip, oh-my-posh, and mermaid-cli, with the per-platform install lists living in `bootstrap/bootstrap.sh`, `bootstrap/platforms/`, and `bootstrap/bootstrap.ps1`. docker-compose on Windows comes with Docker Desktop, see [DOCKER_K8S.md](DOCKER_K8S.md).
 
 ### Diagram generation
 
@@ -309,18 +305,17 @@ Injected `env` variables:
 | `CLAUDE_CODE_EFFORT_LEVEL`                 | `max`                            | Reasoning effort                                                      |
 | `CLAUDE_CODE_SUBAGENT_MODEL`               | `glm-5.4[1m]`                    | Sub-agent model override                                              |
 
-`enabledPlugins` enables the plugins listed in `.claude/settings.template.json`: the repomix plugins, the official LSP plugins, and the workflow plugins such as feature-dev, code-review, superpowers, and claude-security.
+`enabledPlugins` enables the plugins listed in `.claude/settings.template.json`: the official LSP plugins and the workflow plugins such as feature-dev, code-review, superpowers, and claude-security.
 
 Retired settings, deleted from the live file on deploy via `.claude/settings.retired.json`:
 
-| Retired key                                       | Reason                                                                                                      | Reference                                                      |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `env.CLAUDE_CODE_MAX_OUTPUT_TOKEN`                | Misspelling of the documented `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, which the template now sets                  | [env vars reference](https://code.claude.com/docs/en/env-vars) |
-| `enabledPlugins.remember@claude-plugins-official` | Unused plugin that only appeared in /plugin because a v5.28.1 template sync copied the live disable flag in | [plugins reference](https://code.claude.com/docs/en/plugins)   |
-
-### OpenCode config merging
-
-`~/.config/opencode/opencode.json` is deep-merged, never overwritten, on both platforms. Deploy adds missing MCP servers from the platform template, updates template-managed values that changed (stale URLs, commands), repairs a malformed scalar `mcp` section, and preserves user-added servers and user-added keys.
+| Retired key                                       | Reason                                                                                                                                 | Reference                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `env.CLAUDE_CODE_MAX_OUTPUT_TOKEN`                | Misspelling of the documented `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, which the template now sets                                             | [env vars reference](https://code.claude.com/docs/en/env-vars)           |
+| `enabledPlugins.remember@claude-plugins-official` | Unused plugin that only appeared in /plugin because a v5.28.1 template sync copied the live disable flag in                            | [plugins reference](https://code.claude.com/docs/en/plugins)             |
+| `enabledPlugins.repomix-commands@repomix`         | Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds | [settings reference](https://code.claude.com/docs/en/settings-reference) |
+| `enabledPlugins.repomix-explorer@repomix`         | Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds | [settings reference](https://code.claude.com/docs/en/settings-reference) |
+| `enabledPlugins.repomix-mcp@repomix`              | Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds | [settings reference](https://code.claude.com/docs/en/settings-reference) |
 
 ### Winget location-pinned upgrades (Windows)
 

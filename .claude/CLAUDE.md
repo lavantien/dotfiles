@@ -39,7 +39,7 @@
 - Solo-work law: the hub delegates implementation and keeps only orchestration, verification, and commits, because long solo work on the main hub fills its context with detail and its output cannot be independently verified.
 - Fan out sub-agents over the list, at most 4 concurrent development slots plus 1 temporary slot for auxiliary checks like the continuous integration (CI) watcher, and never more than 6 sub-agents in flight at any time, reviewers and temporary agents included, because a higher count can reach the request rate limit of the provider and a sub-agent killed there gives no timely notice. The 2 reviewers of a review round take 2 of the 4 development slots. Recycle slots continuously: launch the next queued task in each freed slot until the list is empty.
 - Sub-agents: never spawn sub-agents on haiku or on small models, they thrash context. Always use the opus or primary model (GLM-5.4) for sub-agents and agent teams.
-- Sub-agent toolsets: workhorse sub-agents mostly inherit the main agent's toolbox, the full set when bypass permissions is on, and only drop the tools the task can never use, for example a commit agent needs no browser and no repomix. Verify the granted set before launch, and confirm that test agents can run their shell and python. A wiped toolset is the degraded toolset described under Tool hierarchy. Respawn a subagent that reports a wiped toolset as subagent_type fork with the same brief, the task text given to a sub-agent, which inherits the full toolbox, and open every brief with a toolset probe, so a lane without its tools aborts cheaply instead of improvising.
+- Sub-agent toolsets: workhorse sub-agents mostly inherit the main agent's toolbox, the full set when bypass permissions is on, and only drop the tools the task can never use, for example a commit agent needs no browser. Verify the granted set before launch, and confirm that test agents can run their shell and python. A wiped toolset is the degraded toolset described under Tool hierarchy. Respawn a subagent that reports a wiped toolset as subagent_type fork with the same brief, the task text given to a sub-agent, which inherits the full toolbox, and open every brief with a toolset probe, so a lane without its tools aborts cheaply instead of improvising.
 - The hub runs its terminal commands async, so sub-agents can communicate back when pinged and no command gets stuck unnoticed. A lane runs each command in the foreground with a timeout of 600000 ms, because a lane that ends its turn on a background command never receives its completion notice. Always design for resumable and async operation when spawning sub-agents and shell processes.
 - Never use sleep or wait shell commands. A fixed timer hides the real problem and holds the session idle: completion arrives as the result of a foreground command, a notification or a callback, and never as a guessed delay running out.
 - The hub never sits idle waiting for verification or test processes: the moment a task's verification chain starts running, take all independent and nearly independent work and keep making progress in parallel. Verification results decide only when that task's own commit happens, they never decide when other work starts.
@@ -103,9 +103,13 @@ Write one-off programs in `./playground` to isolate and test the intent or the h
 
 ## Testing
 
-Test driven development (TDD) and e2e testing are mandatory on every development task, with or without code, whenever the work needs verification and quality control. Fuzzy testing and mutation testing stay mandatory for core logic only. All 4 kinds, TDD, fuzzy testing, mutation testing, and e2e testing, check both the source code and the potentially faulty tests.
+Test driven development (TDD) and e2e testing are mandatory on every development task, with or without code, whenever the work needs verification and quality control. Fuzzy testing stays mandatory for core logic only, and mutation testing runs sparingly on the high cost paths. All 4 kinds, TDD, fuzzy testing, mutation testing, and e2e testing, check both the source code and the potentially faulty tests.
+
+Development speed comes first, with accuracy that is enough for the change and judged per task. Each test exists to catch a mistake the change can make, and no test is written for the sake of having it, so a test that repeats another test or restates the implementation stays out. The test rules below say what a test checks when it is written, and judgment decides how many of them a change needs, from a few for a small change to the full set for a high cost path.
 
 Core logic is code whose result other code or a user depends on, such as parsing, validation, algorithms, arithmetic, data conversion, state machines, concurrency, and money or security decisions. Config, glue code that only connects parts, build and deploy scripts, generated code, documentation, and test code are not core logic, and they get no fuzz target and no mutation run. Core logic is judged per function: when a function matches both lists, the exclusion decides. One exception holds: a function that makes a money or security decision is core logic wherever it sits.
+
+A high cost path is a core logic function with branches where a wrong result still looks valid and costs money, safety, or data, for example a price calculation, an access check, or a parser for stored input. The agent names the high cost paths of a task and the reason for each in its report, a mutation run covers those functions only, and mutation testing never runs on test code or on the `./playground` folder.
 
 - TDD and direction of fit: write the failing test first, because a suite generated after the fact mirrors whatever the code does, bugs included, then write the minimal code that passes it, and refactor.
 - Current state first: before implementing with TDD, run all the tests, the coverage, and the benchmarks to record the current state, so any regression stands out right away. Fix any existing failures.
@@ -114,7 +118,7 @@ Core logic is code whose result other code or a user depends on, such as parsing
 - A guard on a path or an input gets 1 test for the refused case and 1 test for the accepted case, and the accepted case runs for real.
 - A cross check between 2 engines proves an independent computation only when each unit builds its result from the raw input: read the input of every unit a cross check or a speed comparison names before the first verification run.
 - Fuzzy testing feeds malformed, random, and boundary inputs to every exposed surface of core logic, and every crash, hang, and leak is a defect to fix at the root.
-- Mutation testing mutates the implementation of core logic and reruns its suite, every surviving mutant points to an untested behavior or dead code, and every hole is closed before the work is declared done. After a fix rewrites a mutated line, rerun the mutation step with the mutant re-aimed at the new text and 1 mutant added for each new branch, and treat a mutant without a verdict as a failed run.
+- Mutation testing mutates the implementation of a high cost path and reruns its suite, every surviving mutant points to an untested behavior or dead code, and every hole is closed before the work is declared done. After a fix rewrites a mutated line, rerun the mutation step with the mutant re-aimed at the new text and 1 mutant added for each new branch, and treat a mutant without a verdict as a failed run.
 - E2E testing drives the fully assembled system through its real interfaces and user paths, mock-only coverage does not count.
 - Property-based tests stay optional and run when they help, covering invariants, commutativity, idempotency, and round-trip serialization.
 - No skipped tests: detect them, re-enable them, and investigate the root causes.
@@ -139,12 +143,12 @@ Run these steps in order through repo scripts, and commit at each green step:
 4. Type checkers
 5. Full unit test suite
 6. Fuzzing over all input surfaces of core logic
-7. Mutation testing on core logic: kill every mutant
+7. Mutation testing on the high cost paths of the task: kill every mutant
 8. Full E2E suite
 9. Visual regression, when applicable
 10. Adversarial review per its definition above: fix the confirmed findings and rerun the affected steps
 
-Steps 6 and 7 run when a change or its task alters what a core logic function computes or how it handles an input. They are skipped when the work leaves that unchanged, for example a new name, a log line, or an edit in the code that calls the function, and the agent states that skip in its report. The fuzz step also runs when a change sends a new input into core logic. When the pre-commit hook reports a skipped check for a missing tool, run that check by hand through the tool named in the skip line before the work counts as verified.
+Step 6 runs when a change or its task alters what a core logic function computes or how it handles an input, and step 7 runs when it alters a high cost path. Both are skipped when the work leaves that unchanged, for example a new name, a log line, or an edit in the code that calls the function, and the agent states that skip in its report. The fuzz step also runs when a change sends a new input into core logic. When the pre-commit hook reports a skipped check for a missing tool, run that check by hand through the tool named in the skip line before the work counts as verified.
 
 ## Tool hierarchy
 
@@ -154,7 +158,7 @@ Steps 6 and 7 run when a change or its task alters what a core logic function co
 - Sub-agents: the model, toolset, and respawn rules sit under Fan out in Workflow.
 - Local files, git, and github work goes through the native file tools and the git and gh binaries, never through a browser or a web fetch.
 - Plugin skills: use the plugins (feature-dev, frontend-design, planning, diagnostics, etc.) and the skills when they are available, instead of reinventing the analysis.
-- Model Context Protocol (MCP) servers: WebSearch, WebFetch, Vision, ZRead, Context7, Repomix, Playwright.
+- Model Context Protocol (MCP) servers: WebSearch, WebFetch, Vision, ZRead, Context7, Playwright.
 - Terminate unused browser instances after playwright or direct browser MCP work, or use the built-in defer cleanup when the MCP provides one, so no orphaned browser process holds resources.
 - Last resort: use generic bash scripting or brittle regex only when the tools above lack the capability.
 
