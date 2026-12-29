@@ -99,10 +99,10 @@ foreach ($cmdArgs in $batch) {
 exit 0
 '@
     $child = $child.
-        Replace('<batch>', $batchPath.Replace("'", "''")).
-        Replace('<winget>', $WingetExe.Replace("'", "''")).
-        Replace('<log>', $logPath.Replace("'", "''")).
-        Replace('<tag>', $tag)
+    Replace('<batch>', $batchPath.Replace("'", "''")).
+    Replace('<winget>', $WingetExe.Replace("'", "''")).
+    Replace('<log>', $logPath.Replace("'", "''")).
+    Replace('<tag>', $tag)
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
     $marker = '^WINGET_RESULT\|' + [regex]::Escape($tag) + '\|(-?\d+)$'
 
@@ -772,53 +772,6 @@ function Main {
     }
     else {
         Write-Skip "claude-code not found"
-        $script:skipped++
-    }
-
-    Write-Step "OPENCODE AI CLI"
-
-    if (Test-Command bun) {
-        $currentVersion = ""
-        if (Test-Command opencode) {
-            try {
-                $versionOutput = opencode --version 2>$null
-                if ($versionOutput -match '(\d+\.\d+\.\d+)') {
-                    $currentVersion = $matches[1]
-                }
-            }
-            catch {
-            }
-        }
-
-        $latestVersion = ""
-        try {
-            $latestVersion = npm view opencode-ai version 2>$null
-        }
-        catch {
-        }
-
-        if ($currentVersion -and $latestVersion -and $currentVersion -eq $latestVersion) {
-            Write-Skip "opencode already at latest version ($currentVersion)"
-            $script:skipped++
-        }
-        else {
-            if ($currentVersion -and $latestVersion) {
-                Write-Info "opencode update available: $currentVersion -> $latestVersion"
-            }
-
-            $result = bun install -g opencode-ai 2>&1
-            if ($LASTEXITCODE -eq 0) {
-                Write-Success "opencode ($currentVersion -> $latestVersion)"
-                $script:updated++
-            }
-            else {
-                Write-Fail "opencode (bun install failed)"
-                $script:failed++
-            }
-        }
-    }
-    else {
-        Write-Skip "opencode (bun not found)"
         $script:skipped++
     }
 

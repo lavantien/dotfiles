@@ -1,4 +1,7 @@
 {
   "env.CLAUDE_CODE_MAX_OUTPUT_TOKEN": "Misspelling of the documented CLAUDE_CODE_MAX_OUTPUT_TOKENS, which the template now sets. Ref: https://code.claude.com/docs/en/env-vars",
-  "enabledPlugins.remember@claude-plugins-official": "Unused plugin that only appeared in /plugin because a v5.28.1 template sync copied the live disable flag in. Any enabledPlugins entry, even false, gets the plugin listed. Ref: https://code.claude.com/docs/en/plugins"
+  "enabledPlugins.remember@claude-plugins-official": "Unused plugin that only appeared in /plugin because a v5.28.1 template sync copied the live disable flag in. Any enabledPlugins entry, even false, gets the plugin listed. Ref: https://code.claude.com/docs/en/plugins",
+  "enabledPlugins.repomix-commands@repomix": "Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds. Ref: https://code.claude.com/docs/en/settings-reference",
+  "enabledPlugins.repomix-explorer@repomix": "Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds. Ref: https://code.claude.com/docs/en/settings-reference",
+  "enabledPlugins.repomix-mcp@repomix": "Retired with the removal of repomix from the dotfiles tool set, so the next deploy deletes the entry that the template no longer holds. Ref: https://code.claude.com/docs/en/settings-reference"
 }

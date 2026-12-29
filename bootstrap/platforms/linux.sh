@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-# shellcheck source=../lib/common.sh
-# shellcheck source=../lib/version-check.sh
-
 get_package_description() {
 	local pkg="$1"
 	case "$pkg" in
@@ -64,7 +61,6 @@ get_package_description() {
 	vscode) echo "code editor" ;;
 	latex | texlive) echo "document preparation" ;;
 	claude-code) echo "AI CLI" ;;
-	opencode) echo "AI CLI" ;;
 	*) echo "" ;;
 	esac
 }
@@ -1102,7 +1098,6 @@ install_rustup() {
 	log_step "Installing Rust via rustup..."
 	if run_cmd "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"; then
 
-		# shellcheck disable=SC1091
 		[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 		ensure_path "$HOME/.cargo/bin"
 		track_installed "rust" "$(get_package_description rust)"
@@ -1140,7 +1135,6 @@ install_bun() {
 		log_step "Upgrading Bun..."
 		if run_cmd "bun upgrade"; then
 
-			# shellcheck disable=SC1091
 			[[ -f "$HOME/.bun/bin/bun" ]] && ensure_path "$HOME/.bun/bin"
 			track_skipped "bun" "$(get_package_description bun)"
 			return 0
@@ -1154,7 +1148,6 @@ install_bun() {
 	log_step "Installing Bun..."
 	if run_cmd "curl -fsSL https://bun.sh/install | bash"; then
 
-		# shellcheck disable=SC1091
 		[[ -f "$HOME/.bun/bin/bun" ]] && ensure_path "$HOME/.bun/bin"
 		track_installed "bun" "$(get_package_description bun)"
 		return 0
@@ -1323,7 +1316,6 @@ install_oh_my_zsh() {
 
 	log_step "Installing oh-my-zsh..."
 
-	# shellcheck disable=SC2016  # $(curl) expands inside sh -c, not here
 	if run_cmd 'sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended'; then
 		track_installed "oh-my-zsh" "zsh framework"
 		log_success "oh-my-zsh installed"
@@ -1387,7 +1379,6 @@ ensure_homebrew() {
 	fi
 
 	log_step "Installing Homebrew for Linux..."
-	# shellcheck disable=SC2016  # $(curl) expands inside bash -c, not here
 	if run_cmd '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'; then
 
 		if [[ -d "/home/linuxbrew/.linuxbrew/bin" ]]; then

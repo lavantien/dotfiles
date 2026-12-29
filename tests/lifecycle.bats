@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Lifecycle tests: uninstall/restore prompt contract, counters, restore
-# non-interactive paths, uninstall inventory, gitconfig merge, and the
-# windows deploy ports.
 
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 UNINSTALL="$REPO_ROOT/scripts/uninstall.sh"
 RESTORE="$REPO_ROOT/scripts/restore.sh"
 DEPLOY="$REPO_ROOT/scripts/deploy.sh"
 
-# Source a guarded script under set -u and run a snippet with the given stdin.
-# The snippet sees $script, $input, and $code as plain variables.
 drive() {
 	local script="$1" input="$2" code="$3"
 	printf '%s' "$input" |
@@ -22,10 +17,6 @@ make_backup() {
 	mkdir -p "$home/.dotfiles-backup/$name"
 	printf 'Timestamp: %s\n' "$name" >"$home/.dotfiles-backup/$name/MANIFEST.txt"
 }
-
-# ============================================================================
-# prompt contract
-# ============================================================================
 
 @test "classify_reply accepts exactly the y n a bytes" {
 	local pair input expected
@@ -172,22 +163,18 @@ make_backup() {
 	rm -rf "$sb"
 }
 
-# ============================================================================
-# uninstall inventory (what deploy actually writes)
-# ============================================================================
-
 @test "verify-only inventory covers the deploy copy sites" {
 	local sb
 	sb="$(mktemp -d)"
-	mkdir -p "$sb/.config/nvim" "$sb/.config/opencode" "$sb/assets" "$sb/dev" "$sb/.claude"
+	mkdir -p "$sb/.config/nvim" "$sb/assets" "$sb/dev" "$sb/.claude"
 	touch "$sb/.dotfiles-installed" "$sb/.bash_aliases" "$sb/.zshrc" "$sb/.gitconfig" \
-		"$sb/.config/nvim/init.lua" "$sb/.config/opencode/opencode.json" \
+		"$sb/.config/nvim/init.lua" \
 		"$sb/assets/bg.png" "$sb/dev/git-clone-all.sh" "$sb/dev/git-update-repos.sh" \
 		"$sb/dev/update-all.sh" "$sb/.claude/CLAUDE.md" "$sb/.claude/keybindings.json"
 	run env HOME="$sb" bash "$UNINSTALL" --verify-only </dev/null
 	[ "$status" -eq 0 ]
 	local p
-	for p in "$sb/.config/nvim" "$sb/.config/opencode/opencode.json" "$sb/assets" \
+	for p in "$sb/.config/nvim" "$sb/assets" \
 		"$sb/dev/git-clone-all.sh" "$sb/dev/git-update-repos.sh" "$sb/dev/update-all.sh" \
 		"$sb/.claude/CLAUDE.md" "$sb/.claude/keybindings.json"; do
 		[[ "$output" == *"Would remove: $p"* ]] || { echo "missing from inventory: $p"; false; }
@@ -212,12 +199,14 @@ make_backup() {
 @test "verify-only never offers paths deploy stopped writing" {
 	local sb
 	sb="$(mktemp -d)"
+	mkdir -p "$sb/.config/opencode"
 	touch "$sb/.dotfiles-installed" "$sb/.bashrc" "$sb/.bash_profile" "$sb/init.lua" \
-		"$sb/wezterm.lua" "$sb/.editorconfig"
+		"$sb/wezterm.lua" "$sb/.editorconfig" "$sb/.config/opencode/opencode.json"
 	run env HOME="$sb" bash "$UNINSTALL" --verify-only </dev/null
 	[ "$status" -eq 0 ]
 	local p
-	for p in "$sb/.bashrc" "$sb/.bash_profile" "$sb/init.lua" "$sb/wezterm.lua" "$sb/.editorconfig"; do
+	for p in "$sb/.bashrc" "$sb/.bash_profile" "$sb/init.lua" "$sb/wezterm.lua" "$sb/.editorconfig" \
+		"$sb/.config/opencode/opencode.json"; do
 		[[ "$output" != *"Would remove: $p"* ]] || { echo "legacy path offered: $p"; false; }
 		[ -e "$p" ]
 	done
@@ -237,10 +226,6 @@ make_backup() {
 	[ "$status" -ne 0 ]
 	rm -rf "$sb"
 }
-
-# ============================================================================
-# gitconfig credential helper
-# ============================================================================
 
 @test "shipped gitconfig resolves gh through PATH" {
 	run grep -F 'helper = !gh auth git-credential' "$REPO_ROOT/home/.gitconfig"
@@ -268,9 +253,7 @@ EOF
 	[ "$(grep -cE "^${tab}helper = !gh auth git-credential$" "$f")" -eq 4 ]
 	run grep -E 'linuxbrew|gh\.exe' "$f"
 	[ "$status" -ne 0 ]
-	# Unrelated helper values are untouched
 	[ "$(grep -cE '^[[:space:]]*helper = store$' "$f")" -eq 1 ]
-	# The intentional empty reset survives
 	[ "$(grep -cE '^[[:space:]]*helper[[:space:]]*=$' "$f")" -eq 1 ]
 	rm -f "$f"
 }
@@ -342,7 +325,6 @@ EOF
 	[ "$(git config --file "$sb/live" include.path)" = "~/work/gitconfig.extra" ]
 	[ "$(git config --file "$sb/live" alias.custom)" = "!sh -c 'echo hi'" ]
 	[ "$(git config --file "$sb/live" credential.helper)" = "store" ]
-	# Managed keys flip back to the template's values
 	[ "$(git config --file "$sb/live" init.defaultBranch)" = "main" ]
 	[ "$(git config --file "$sb/live" alias.dft)" = "difftool" ]
 	run git config --file "$sb/live" --list
@@ -438,13 +420,6 @@ EOF
 	rm -rf "$sb"
 }
 
-# ============================================================================
-# windows deploy ports
-# ============================================================================
-
-# Write a pwsh harness that dot-sources one function out of a .ps1 script
-# without executing the script, then runs the given body. DF_* environment
-# variables carry paths so the body stays argument-free.
 write_pwsh_harness() {
 	local out="$1" body="$2"
 	cat >"$out" <<'PS1'
@@ -488,15 +463,10 @@ PS1
 	grep -qE '^KNOWN_SHELLCHECK_ERRORS := *$' "$REPO_ROOT/Makefile"
 }
 
-# ============================================================================
-# cosmetics
-# ============================================================================
-
 @test "deploy_scripts copies and chmods git-clone-all.sh" {
 	local sb fake probe
 	sb="$(mktemp -d)"
 	fake="$(mktemp -d)"
-	# A non-executable source proves the chmod is deploy's job, not cp's
 	echo 'echo clone-all' >"$fake/git-clone-all.sh"
 	mkdir -p "$fake/scripts"
 	echo 'echo update-repos' >"$fake/scripts/git-update-repos.sh"
@@ -506,8 +476,6 @@ PS1
 	[ "$status" -eq 0 ]
 	[ -f "$sb/dev/git-clone-all.sh" ]
 	[ -f "$sb/dev/git-update-repos.sh" ]
-	# chmod is a no-op on noacl MSYS mounts, assert the exec bit only where
-	# the platform tracks it as metadata
 	probe="$(mktemp)"
 	chmod +x "$probe" 2>/dev/null
 	if [ -x "$probe" ]; then
@@ -620,12 +588,9 @@ EOF
 	[ "$(git config --file "$sb/existing" commit.gpgsign)" = "true" ]
 	[ "$(git config --file "$sb/existing" include.path)" = "~/work/gitconfig.extra" ]
 	[ "$(git config --file "$sb/existing" alias.custom)" = "!sh -c 'echo hi'" ]
-	# Both live-only credential helpers survive: store untouched, gh folded
 	grep -qF "${tab}helper = store" "$sb/existing"
-	# Managed keys flip back to the template's values
 	[ "$(git config --file "$sb/existing" init.defaultBranch)" = "main" ]
 	[ "$(git config --file "$sb/existing" alias.dft)" = "difftool" ]
-	# Live-only legacy helper folded in place, indentation kept
 	grep -qF "${tab}helper = !gh auth git-credential" "$sb/existing"
 	run grep -E 'linuxbrew|gh\.exe' "$sb/existing"
 	[ "$status" -ne 0 ]
@@ -633,10 +598,6 @@ EOF
 	[ "$status" -eq 0 ]
 	rm -rf "$sb"
 }
-
-# ============================================================================
-# restore non-interactive paths
-# ============================================================================
 
 @test "restore confirm accepts y and rejects yes and EOF" {
 	local sb

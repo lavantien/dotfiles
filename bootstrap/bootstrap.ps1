@@ -209,7 +209,8 @@ function Install-LanguageServers {
             if ($LASTEXITCODE -eq 0) {
                 $gccWorks = $true
             }
-        } catch {
+        }
+        catch {
         }
 
         if ($gccWorks) {
@@ -428,17 +429,6 @@ function Install-LintersFormatters {
         }
         else {
             Install-NpmGlobal "svelte-check" "svelte-check" ""
-        }
-    }
-
-    if ($Script:Categories -eq "full" -and (Test-Command npm)) {
-        if (Test-Command repomix) {
-            Write-Step "Checking repomix..."
-            Write-Success "repomix (up to date)"
-            Track-Skipped "repomix" "Repository packager"
-        }
-        else {
-            Install-NpmGlobal "repomix" "repomix" ""
         }
     }
 
@@ -667,24 +657,24 @@ function Install-CLITools {
     Write-Header "Phase 5: CLI Tools"
 
     $scoopPackages = @(
-        @{Package = "fzf"; MinVersion = ""; Cmd = "fzf"; Desc = "Fuzzy finder"},
-        @{Package = "zoxide"; MinVersion = ""; Cmd = "zoxide"; Desc = "Smart cd"},
-        @{Package = "bat"; MinVersion = ""; Cmd = "bat"; Desc = "Cat alternative"},
-        @{Package = "eza"; MinVersion = ""; Cmd = "eza"; Desc = "Ls alternative"},
-        @{Package = "lazygit"; MinVersion = ""; Cmd = "lazygit"; Desc = "Git TUI"},
-        @{Package = "gh"; MinVersion = ""; Cmd = "gh"; Desc = "GitHub CLI"},
-        @{Package = "ripgrep"; MinVersion = ""; Cmd = "rg"; Desc = "Grep alternative"},
-        @{Package = "fd"; MinVersion = ""; Cmd = "fd"; Desc = "Find alternative"},
-        @{Package = "sqlite"; MinVersion = ""; Cmd = "sqlite3"; Desc = "SQL database CLI"},
-        @{Package = "jq"; MinVersion = ""; Cmd = "jq"; Desc = "JSON processor"},
-        @{Package = "yazi"; MinVersion = ""; Cmd = "yazi"; Desc = "File manager"},
-        @{Package = "unzip"; MinVersion = ""; Cmd = "unzip"; Desc = "Zip extraction for nvim"}
+        @{Package = "fzf"; MinVersion = ""; Cmd = "fzf"; Desc = "Fuzzy finder" },
+        @{Package = "zoxide"; MinVersion = ""; Cmd = "zoxide"; Desc = "Smart cd" },
+        @{Package = "bat"; MinVersion = ""; Cmd = "bat"; Desc = "Cat alternative" },
+        @{Package = "eza"; MinVersion = ""; Cmd = "eza"; Desc = "Ls alternative" },
+        @{Package = "lazygit"; MinVersion = ""; Cmd = "lazygit"; Desc = "Git TUI" },
+        @{Package = "gh"; MinVersion = ""; Cmd = "gh"; Desc = "GitHub CLI" },
+        @{Package = "ripgrep"; MinVersion = ""; Cmd = "rg"; Desc = "Grep alternative" },
+        @{Package = "fd"; MinVersion = ""; Cmd = "fd"; Desc = "Find alternative" },
+        @{Package = "sqlite"; MinVersion = ""; Cmd = "sqlite3"; Desc = "SQL database CLI" },
+        @{Package = "jq"; MinVersion = ""; Cmd = "jq"; Desc = "JSON processor" },
+        @{Package = "yazi"; MinVersion = ""; Cmd = "yazi"; Desc = "File manager" },
+        @{Package = "unzip"; MinVersion = ""; Cmd = "unzip"; Desc = "Zip extraction for nvim" }
     )
 
     if ($Script:Categories -eq "full") {
-        $scoopPackages += @{Package = "tokei"; MinVersion = ""; Cmd = "tokei"; Desc = "Code stats"}
-        $scoopPackages += @{Package = "difftastic"; MinVersion = ""; Cmd = "difft"; Desc = "Diff tool"}
-        $scoopPackages += @{Package = "btop-lhm"; MinVersion = ""; Cmd = "btop"; Desc = "System monitor"}
+        $scoopPackages += @{Package = "tokei"; MinVersion = ""; Cmd = "tokei"; Desc = "Code stats" }
+        $scoopPackages += @{Package = "difftastic"; MinVersion = ""; Cmd = "difft"; Desc = "Diff tool" }
+        $scoopPackages += @{Package = "btop-lhm"; MinVersion = ""; Cmd = "btop"; Desc = "System monitor" }
     }
 
     foreach ($pkg in $scoopPackages) {
@@ -797,14 +787,6 @@ function Install-MCPServers {
     }
 
     Install-NpmPackageWithCheck -Package "tree-sitter-cli" -DisplayName "tree-sitter-cli" -TrackName "tree-sitter-cli" -Description "Treesitter parser compiler"
-
-    Install-NpmPackageWithCheck -Package "@upstash/context7-mcp" -DisplayName "context7 MCP server" -TrackName "context7-mcp" -Description "documentation lookup"
-
-    Install-NpmPackageWithCheck -Package "@playwright/mcp" -DisplayName "playwright MCP server" -TrackName "playwright-mcp" -Description "browser automation"
-
-    Write-Step "Checking repomix..."
-    Write-Success "repomix (up to date)"
-    Track-Skipped "repomix" "repository packer (uses npx -y repomix --mcp)"
 
     Write-Success "MCP server installation complete"
     return $true
@@ -1040,73 +1022,6 @@ function Install-DevelopmentTools {
         Track-Skipped "claude-code" "AI CLI"
     }
 
-    if (Test-Command bun) {
-        $needsInstall = $false
-        $currentVersion = ""
-
-        if (Test-Command opencode) {
-            try {
-                $versionOutput = opencode --version 2>$null
-                if ($versionOutput -match '(\d+\.\d+\.\d+)') {
-                    $currentVersion = $matches[1]
-                }
-            } catch {}
-        }
-
-        $latestVersion = ""
-        try {
-            $latestVersion = npm view opencode-ai version 2>$null
-        } catch {}
-
-        if (-not (Test-Command opencode)) {
-            $needsInstall = $true
-        }
-        elseif ($currentVersion -and $latestVersion -and $currentVersion -ne $latestVersion) {
-            Write-Info "OpenCode AI CLI update available: $currentVersion -> $latestVersion"
-            $needsInstall = $true
-        }
-
-        if ($currentVersion -and $latestVersion -and $currentVersion -eq $latestVersion) {
-            Write-Info "OpenCode AI CLI already at latest version ($currentVersion)"
-            Track-Skipped "opencode" "AI CLI"
-        }
-        elseif ($needsInstall) {
-            Write-Step "Installing OpenCode AI CLI..."
-            if (-not $DryRun) {
-                $result = bun install -g opencode-ai 2>&1
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Success "OpenCode AI CLI installed"
-                    Track-Installed "opencode" "AI CLI"
-                }
-                else {
-                    Write-WarningMsg "OpenCode AI CLI installation failed"
-                    Track-Failed "opencode" "AI CLI"
-                }
-            }
-            else {
-                Write-Info "[DRY-RUN] Would install OpenCode AI CLI"
-            }
-        }
-        else {
-            Write-Step "Installing OpenCode AI CLI..."
-            if (-not $DryRun) {
-                $result = bun install -g opencode-ai 2>&1
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Success "OpenCode AI CLI installed"
-                    Track-Installed "opencode" "AI CLI"
-                }
-                else {
-                    Write-WarningMsg "OpenCode AI CLI installation failed"
-                    Track-Failed "opencode" "AI CLI"
-                }
-            }
-        }
-    }
-    else {
-        Write-WarningMsg "Bun not found - required for OpenCode AI CLI installation"
-        Track-Skipped "opencode" "AI CLI"
-    }
-
     if ($Script:Categories -eq "full") {
         if (Get-Command winget -ErrorAction SilentlyContinue) {
             $wingetList = winget list --id Comfy.ComfyUI-Desktop 2>&1
@@ -1164,9 +1079,9 @@ function Deploy-Configs {
         $Patched = $false
 
         $NpmLsps = @(
-            @{Name = "typescript"; CmdFile = "typescript-language-server.cmd"}
-            @{Name = "pyright"; CmdFile = "pyright-langserver.cmd"}
-            @{Name = "intelephense"; CmdFile = "intelephense.cmd"}
+            @{Name = "typescript"; CmdFile = "typescript-language-server.cmd" }
+            @{Name = "pyright"; CmdFile = "pyright-langserver.cmd" }
+            @{Name = "intelephense"; CmdFile = "intelephense.cmd" }
         )
 
         foreach ($Lsp in $NpmLsps) {
@@ -1193,7 +1108,8 @@ function Deploy-Configs {
         if ($Patched) {
             Set-Content $MarketplaceJson $Json -NoNewline
             Write-Success "Claude LSP marketplace patched"
-        } else {
+        }
+        else {
             Write-Info "Claude LSP marketplace (up to date)"
         }
     }
@@ -1264,11 +1180,13 @@ if (Get-Command Load-DotfilesConfig -ErrorAction SilentlyContinue) {
             if ($script:CONFIG_CATEGORIES) {
                 $Script:Categories = $script:CONFIG_CATEGORIES
             }
-        } catch {
+        }
+        catch {
             Write-WarningMsg "Failed to load config file, using defaults"
         }
     }
-} else {
+}
+else {
     Write-Info "Config library not found, using hardcoded defaults"
 }
 

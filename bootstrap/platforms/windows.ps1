@@ -137,7 +137,6 @@ function Get-PackageDescription {
         "visual-studio" { return "full IDE" }
         "latex" { return "document preparation" }
         "claude-code" { return "AI CLI" }
-        "opencode" { return "AI CLI" }
         "ComfyUI" { return "AI image generation" }
         "mmdc" { return "Mermaid diagram generator" }
 
@@ -217,7 +216,8 @@ function Install-ScoopPackage {
                 if ($LASTEXITCODE -eq 0) {
                     $cmdWorks = $true
                 }
-            } catch {
+            }
+            catch {
 
             }
 

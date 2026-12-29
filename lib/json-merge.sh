@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# JSON merge helpers sourced by deploy.sh.
-# Requires jq or python3; degrades by skipping, never by clobbering.
-# Expects $ROOT_DIR and the deploy.sh color vars to be set by the caller.
 
-# Delete dotted paths listed in .claude/settings.retired.json from the merged
-# settings file. The file maps "section.key" paths to the reason and reference
-# for retirement. Skips silently when the list is absent or unparsable.
 retire_settings_keys() {
 	local merged="$1"
 	local retired="$ROOT_DIR/.claude/settings.retired.json"
@@ -13,10 +7,6 @@ retire_settings_keys() {
 
 	if command -v jq >/dev/null 2>&1; then
 		local out="${merged}.retired"
-		# Only paths whose parent resolves to an object are deletable.
-		# getpath returns null for missing keys but RAISES when indexing
-		# through a scalar or array, so the try/catch keeps one bad entry
-		# from failing retirement of all entries.
 		if jq --slurpfile r "$retired" '
 			. as $doc |
 			[$r[0] | keys[] | split(".") | . as $p
@@ -32,8 +22,6 @@ retire_settings_keys() {
 		if python3 - "$merged" "$retired" >"$out" <<'PY'
 import json, sys
 
-# Skip silently on an absent, unparsable, or non-object list: no deletions.
-# The document is always printed so the caller's tmp stays complete.
 try:
     with open(sys.argv[2], encoding="utf-8") as f:
         retired = json.load(f)
@@ -62,9 +50,6 @@ PY
 	fi
 }
 
-# Template-priority merge of the committed template into live Claude Code settings.
-# Template values win for shared keys recursively; live-only keys are preserved.
-# env.ANTHROPIC_AUTH_TOKEN never exists in the template, so it is never touched.
 inject_claude_settings() {
 	local template="$ROOT_DIR/.claude/settings.template.json"
 	local settings="$HOME/.claude/settings.json"
@@ -74,7 +59,6 @@ inject_claude_settings() {
 		return 0
 	fi
 
-	# No live settings yet: seed from template (covers statusLine on fresh installs)
 	if [[ ! -f "$settings" ]]; then
 		cp "$template" "$settings"
 		retire_settings_keys "$settings"
@@ -85,8 +69,6 @@ inject_claude_settings() {
 	local tmp="${settings}.tmp"
 
 	if command -v jq >/dev/null 2>&1; then
-		# jq object-multiply: .[1] (live) * .[0] (template), template wins shared
-		# keys recursively, live-only keys survive
 		if jq -s '.[1] * .[0]' "$template" "$settings" >"$tmp" 2>/dev/null; then
 			retire_settings_keys "$tmp"
 			mv "$tmp" "$settings"
@@ -130,58 +112,6 @@ PY
 	return 0
 }
 
-# Deep-merge MCP servers from the platform template into an existing
-# opencode.json. Template values win for template-defined properties,
-# user-added servers and user-added keys are preserved. Mirrors the
-# Compare-Property merge in deploy.ps1.
-merge_opencode_config() {
-	local target="$1"
-	local template="$2"
-
-	command -v jq >/dev/null 2>&1 || {
-		echo -e "${YELLOW}jq not found, skipping smart merge of OpenCode MCPs${NC}"
-		return 0
-	}
-
-	# Repair a missing or scalar (malformed) mcp section before indexing into it
-	if ! jq -e '(.mcp | type) == "object"' "$target" >/dev/null 2>&1; then
-		local repaired="${target}.tmp"
-		if jq '.mcp = {}' "$target" >"$repaired" 2>/dev/null; then
-			mv "$repaired" "$target"
-			echo -e "${YELLOW}Repaired malformed mcp section in opencode.json${NC}"
-		else
-			rm -f "$repaired"
-			echo -e "${YELLOW}opencode.json is not valid JSON, skipping smart merge${NC}"
-			return 0
-		fi
-	fi
-
-	local merged=0
-	local mcp tmpl_val live_val new_val
-	local tmp="${target}.tmp"
-	while IFS= read -r mcp; do
-		tmpl_val=$(jq ".mcp[\"$mcp\"]" "$template")
-		live_val=$(jq "if (.mcp[\"$mcp\"] | type) == \"object\" then .mcp[\"$mcp\"] else {} end" "$target")
-		# live * template: template wins shared keys recursively,
-		# user-only keys inside the server entry survive
-		new_val=$(jq -n --argjson a "$live_val" --argjson b "$tmpl_val" '$a * $b')
-		if [[ "$new_val" != "$live_val" ]]; then
-			jq --arg mcp "$mcp" --argjson config "$new_val" '.mcp[$mcp] = $config' "$target" >"$tmp" &&
-				mv "$tmp" "$target"
-			((merged++)) || true
-		fi
-	done < <(jq -r '.mcp | keys[]' "$template")
-
-	if ((merged > 0)); then
-		echo -e "${GREEN}OpenCode config merged $merged MCP server(s) from template${NC}"
-	else
-		echo -e "${BLUE}OpenCode config up to date with template MCPs${NC}"
-	fi
-}
-
-# On Linux/macOS, remove cmd.exe wrappers that a marketplace.json carried
-# over from a Windows machine may contain for npm-installed LSP servers.
-# Idempotent: silent when nothing changes.
 strip_windows_lsp_wrappers() {
 	case "$OS" in
 	linux | macos) ;;

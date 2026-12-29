@@ -1,6 +1,4 @@
 #requires -Version 7
-# Deploy Script for Windows (Pure PowerShell 7)
-# Deploys dotfiles, scripts, and configs to appropriate locations
 
 param(
     [string]$DotfilesDir = "$HOME/dev/github/dotfiles",
@@ -10,7 +8,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Load user config for backup_before_deploy
 $ConfigLib = Join-Path $DotfilesDir "lib/config.ps1"
 if (Test-Path $ConfigLib) {
     . $ConfigLib
@@ -18,7 +15,6 @@ if (Test-Path $ConfigLib) {
 }
 $BackupBeforeDeploy = ($CONFIG_BACKUP_BEFORE_DEPLOY -eq "true")
 
-# Pre-deploy backup before any mutation (-Backup flag or backup_before_deploy config)
 if ($Backup -or $BackupBeforeDeploy) {
     Write-Host "Running pre-deploy backup..." -ForegroundColor Cyan
     $BackupScript = Join-Path $PSScriptRoot "backup.ps1"
@@ -33,7 +29,6 @@ if ($Backup -or $BackupBeforeDeploy) {
 $DevDir = "$HOME/dev"
 $ConfigDir = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { "$HOME/.config" }
 
-# Ensure config directory exists
 if (!(Test-Path $ConfigDir)) {
     New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 }
@@ -69,13 +64,6 @@ function Copy-Files {
     }
 }
 
-# Port of merge_gitconfig in deploy.sh: deep merge the repo template into the
-# live ~/.gitconfig. Template keys win, live-only keys (signingkey, gpgsign,
-# includes, aliases, extra sections) survive in reopened sections at the end,
-# and user.name plus user.email are never template-managed so git
-# last-value-wins keeps the live identity. Legacy absolute gh helper paths,
-# quoted forms included, fold into the PATH-resolved form with indentation
-# kept; git runs helpers through sh either way.
 function Merge-Gitconfig {
     param([string]$Src, [string]$Dst)
 
@@ -85,9 +73,6 @@ function Merge-Gitconfig {
         return
     }
 
-    # A live file git itself cannot parse is never merged through: keep it
-    # and keep a timestamped backup, and warn loudly so the user fixes it
-    # before identity data is lost
     git config --file $Dst --list 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         $Backup = "$Dst.dotfiles-backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
@@ -109,8 +94,6 @@ function Merge-Gitconfig {
         return $Name.ToLowerInvariant() + '|' + $Sub
     }
 
-    # Fold legacy absolute gh helper lines, quoted forms included, keeping
-    # indentation; already canonical lines come back byte-identical
     function ConvertTo-CanonicalHelper([string]$Line) {
         if ($Line -match '^(?<indent>[ \t]*)helper[ \t]*=[ \t]*!?"?[^"]*gh(\.exe)?"?[ \t]+auth[ \t]+git-credential"?[ \t]*$') {
             return $Matches['indent'] + 'helper = !gh auth git-credential'
@@ -122,7 +105,6 @@ function Merge-Gitconfig {
     $Managed = @{}
     $TplSections = @{}
 
-    # Template pass: emit verbatim (folded) and collect the managed keys
     $Out = [System.Collections.Generic.List[string]]::new()
     $Section = ''
     foreach ($Line in Get-Content -LiteralPath $Src) {
@@ -139,14 +121,10 @@ function Merge-Gitconfig {
         }
     }
 
-    # Live pass: keep live-only keys grouped per contiguous section run, so
-    # repeated deploys re-emit the appended blocks in a stable order
     $Section = ''
     $CurHdr = $null
     $Buf = [System.Collections.Generic.List[string]]::new()
     function Add-LiveBlock {
-        # Trailing blanks are block separators, not content; dropping them
-        # keeps repeated deploys from accumulating blank lines
         while ($Buf.Count -gt 0 -and $Buf[$Buf.Count - 1] -match '^\s*$') {
             $Buf.RemoveAt($Buf.Count - 1)
         }
@@ -181,8 +159,6 @@ function Merge-Gitconfig {
     Write-Host "  Git config (updated, live-only keys preserved)" -ForegroundColor Cyan
 }
 
-# Port of deploy_git_hooks in deploy.sh: the bash hooks are the single
-# source of truth, git for Windows runs them through its bundled sh.
 function Deploy-GitHooks {
     param([string]$HooksDir)
 
@@ -192,14 +168,11 @@ function Deploy-GitHooks {
     Copy-Item "$DotfilesDir/.config/git/hooks/pre-commit" "$HooksDir/pre-commit" -Force
     Copy-Item "$DotfilesDir/.config/git/hooks/commit-msg" "$HooksDir/commit-msg" -Force
 
-    # Retired .ps1 twins linger in deployed dirs and init.templatedir keeps
-    # copying them into new repos; prune so only the bash pair remains
     foreach ($Twin in @("pre-commit.ps1", "commit-msg.ps1")) {
         $Stale = Join-Path $HooksDir $Twin
         if (Test-Path -LiteralPath $Stale) { Remove-Item -LiteralPath $Stale -Force }
     }
 
-    # Configure git to use the hooks, same wiring as deploy.sh
     git config --global init.templatedir $HooksDir
     git config --global core.hooksPath $HooksDir
     Write-Host "  Git hooks deployed to: $HooksDir" -ForegroundColor Green
@@ -212,20 +185,15 @@ function Merge-Template([PSCustomObject]$Template, [PSCustomObject]$Live) {
             $Live | Add-Member -NotePropertyName $Prop.Name -NotePropertyValue $Prop.Value
         }
         elseif ($Prop.Value -is [PSCustomObject] -and $Existing.Value -is [PSCustomObject]) {
-            # Recursion mutates in place; discard its return value or it
-            # pollutes the pipeline and the result becomes an array
             $null = Merge-Template $Prop.Value $Existing.Value
         }
         else {
-            # Template is the source of truth: overwrite diverging live values
             $Existing.Value = $Prop.Value
         }
     }
     return $Live
 }
 
-# Delete dotted paths listed in the retired-keys file from the merged settings.
-# The file maps "section.key" paths to the reason and reference for retirement.
 function Remove-RetiredKeys([PSCustomObject]$Settings, [string]$RetiredPath) {
     if (!(Test-Path $RetiredPath)) {
         return
@@ -272,13 +240,10 @@ function Merge-ClaudeSettings {
             Write-Host "  Claude settings template not valid JSON, skipping" -ForegroundColor Yellow
             return
         }
-        # Same concrete-type check as the live guard below: null passes every
-        # -is check and scalars pass -is [PSCustomObject] in pwsh
         if ($null -eq $Seeded -or $Seeded.GetType().Name -ne 'PSCustomObject') {
             Write-Host "  Claude settings template not a JSON object, skipping" -ForegroundColor Yellow
             return
         }
-        # Seed honors the retirement list so "deleted on every deploy" holds
         Remove-RetiredKeys $Seeded (Join-Path (Split-Path $TemplatePath -Parent) 'settings.retired.json')
         $Seeded | ConvertTo-Json -Depth 100 | Set-Content $TargetPath
         Write-Host "  Claude settings (created from template)" -ForegroundColor Green
@@ -294,10 +259,6 @@ function Merge-ClaudeSettings {
         return
     }
 
-    # Merge-Template indexes into the live object, so a non-object settings file
-    # (empty, null, array, scalar) would abort the whole script under
-    # ErrorActionPreference Stop. Null passes every -is check and scalars pass
-    # -is [PSCustomObject] in pwsh, so compare the concrete type name.
     if ($null -eq $Live -or $Live.GetType().Name -ne 'PSCustomObject') {
         Write-Host "  Claude settings not a JSON object, skipping merge" -ForegroundColor Yellow
         return
@@ -305,7 +266,6 @@ function Merge-ClaudeSettings {
 
     $Merged = Merge-Template $Template $Live
     Remove-RetiredKeys $Merged (Join-Path (Split-Path $TemplatePath -Parent) 'settings.retired.json')
-    # Depth 100: ConvertTo-Json defaults to 2 and would truncate nested objects
     $Merged | ConvertTo-Json -Depth 100 | Set-Content $TargetPath
     Write-Host "  Claude settings (template values applied, local-only keys preserved)" -ForegroundColor Green
 }
@@ -321,29 +281,24 @@ function Patch-ClaudeLspMarketplace {
     $Json = Get-Content $MarketplaceJson -Raw
     $Patched = $false
 
-    # LSP servers that need cmd.exe wrapper (installed via npm)
-    # We look for the command field and replace it along with the args field
     $NpmLsps = @(
-        @{Name = "typescript"; CmdFile = "typescript-language-server.cmd"}
-        @{Name = "pyright"; CmdFile = "pyright-langserver.cmd"}
-        @{Name = "intelephense"; CmdFile = "intelephense.cmd"}
+        @{Name = "typescript"; CmdFile = "typescript-language-server.cmd" }
+        @{Name = "pyright"; CmdFile = "pyright-langserver.cmd" }
+        @{Name = "intelephense"; CmdFile = "intelephense.cmd" }
     )
 
     foreach ($Lsp in $NpmLsps) {
-        # Find the LSP entry: "typescript": { ... "command": "..." ... "args": [...] ... }
         $Pattern = '"' + $Lsp.Name + '"\s*:\s*\{[^}]*?"command"\s*:\s*"[^"]*"[^}]*?"args"\s*:\s*\[([^\]]*(?:\[[^\]]*\][^\]]*)*)*\]'
 
         if ($Json -match $Pattern) {
             $LspSection = $Matches[0]
 
-            # Check if already patched
             $CmdPattern = '"command"\s*:\s*"cmd\.exe"'
             $ArgsPattern = '"args"\s*:\s*\["/c"\s*,\s*"' + [regex]::Escape($Lsp.CmdFile) + '"'
             if ($LspSection -match $CmdPattern -and $LspSection -match $ArgsPattern) {
                 continue
             }
 
-            # Patch: replace command and args
             $PatchedCommand = '"command": "cmd.exe"'
             $PatchedArgs = '"args": ["/c", "' + $Lsp.CmdFile + '", "--stdio"]'
             $NewSection = $LspSection -replace '"command"\s*:\s*"[^"]*"', $PatchedCommand
@@ -356,7 +311,8 @@ function Patch-ClaudeLspMarketplace {
     if ($Patched) {
         Set-Content $MarketplaceJson $Json -NoNewline
         Write-Host "  Claude LSP marketplace (patched)" -ForegroundColor Green
-    } else {
+    }
+    else {
         Write-Host "  Claude LSP marketplace (up to date)" -ForegroundColor Cyan
     }
 }
@@ -368,8 +324,6 @@ function Test-FileEqual {
     return [System.Linq.Enumerable]::SequenceEqual($bytesA, $bytesB)
 }
 
-# Deploy CLAUDE.md with the corpus root sentence spliced between the markers
-# for this machine; everything else in the file stays byte-identical
 function Copy-ClaudeMd {
     param([string]$Src, [string]$Dst)
 
@@ -378,7 +332,8 @@ function Copy-ClaudeMd {
     $CorpusRoot = Join-Path $HOME 'dev/github/resume/books'
     $Sentence = if (Test-Path -LiteralPath $CorpusRoot -PathType Container) {
         'The corpus root is ~/dev/github/resume/books.'
-    } else {
+    }
+    else {
         'The corpus root is ~/.claude/books.'
     }
 
@@ -398,8 +353,6 @@ function Copy-ClaudeMd {
         Set-Content -LiteralPath $Dst -NoNewline
 }
 
-# Mirror the shipped typst corpus into ~/.claude/books when the private
-# corpus is absent; the shipped corpus is curated, so it mirrors as is
 function Copy-ClaudeBooks {
     $CorpusRoot = Join-Path $HOME 'dev/github/resume/books'
     if (Test-Path -LiteralPath $CorpusRoot -PathType Container) {
@@ -432,7 +385,6 @@ function Copy-ClaudeBooks {
         }
     }
 
-    # Stale target files outside the shipped corpus go away, empty dirs too
     if (Test-Path -LiteralPath $TargetRoot -PathType Container) {
         foreach ($f in @(Get-ChildItem -LiteralPath $TargetRoot -Recurse -File)) {
             $rel = [System.IO.Path]::GetRelativePath($TargetRoot, $f.FullName)
@@ -457,12 +409,10 @@ Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "Dotfiles: $DotfilesDir" -ForegroundColor Blue
 Write-Host ""
 
-# Ensure ~/dev exists
 if (!(Test-Path $DevDir)) {
     New-Item -ItemType Directory -Path $DevDir -Force | Out-Null
 }
 
-# Deploy scripts to ~/dev
 Write-Host "Deploying scripts to ~/dev..." -ForegroundColor Cyan
 Copy-Files @(
     "scripts/git-update-repos.sh"
@@ -470,7 +420,6 @@ Copy-Files @(
     "scripts/update-all.ps1"
 ) $DevDir -Verbose
 
-# Make shell scripts executable (only if running in WSL/Git Bash context)
 $shFiles = @(
     "$DevDir/git-update-repos.sh"
 )
@@ -486,11 +435,9 @@ if ($chmodCmd -and $chmodCmd.Source -notmatch "scoop") {
 Write-Host "  Scripts deployed" -ForegroundColor Green
 Write-Host ""
 
-# Deploy configs
 if (-not $SkipConfig) {
     Write-Host "Deploying configs..." -ForegroundColor Cyan
 
-    # PowerShell profile
     $PwshProfileDir = if ($env:POWERSHELL_PROFILE_CONFIG) { $env:POWERSHELL_PROFILE_CONFIG } else { "$HOME/Documents/PowerShell" }
     if (Test-Path "$DotfilesDir/home/Microsoft.PowerShell_profile.ps1") {
         $ProfileDir = "$PwshProfileDir"
@@ -501,14 +448,10 @@ if (-not $SkipConfig) {
         Write-Host "  PowerShell profile" -ForegroundColor Green
     }
 
-    # Git config (merges the template, preserves the live git identity)
     Merge-Gitconfig -Src "$DotfilesDir/home/.gitconfig" -Dst "$HOME/.gitconfig"
 
-    # Git hooks (bash hooks, same source of truth as Linux)
     Deploy-GitHooks -HooksDir "$ConfigDir/git/hooks"
 
-    # Neovim config
-    # Windows uses %LOCALAPPDATA%\nvim (stdpath('config'))
     $NvimConfigDir = Join-Path $env:LOCALAPPDATA "nvim"
 
     if (Test-Path "$DotfilesDir/.config/nvim/init.lua") {
@@ -520,8 +463,6 @@ if (-not $SkipConfig) {
         Write-Host "  Neovim config" -ForegroundColor Green
     }
 
-    # WezTerm config
-    # WezTerm uses $HOME/.config/wezterm/wezterm.lua on all platforms including Windows
     if (Test-Path "$DotfilesDir/.config/wezterm/wezterm.lua") {
         $WeztermConfigDir = "$ConfigDir/wezterm"
         if (!(Test-Path $WeztermConfigDir)) {
@@ -531,7 +472,6 @@ if (-not $SkipConfig) {
         Write-Host "  WezTerm config" -ForegroundColor Green
     }
 
-    # WezTerm background assets
     if (Test-Path "$DotfilesDir/assets") {
         $assetsDest = Join-Path $env:USERPROFILE "assets"
         if (!(Test-Path $assetsDest)) {
@@ -541,25 +481,22 @@ if (-not $SkipConfig) {
         Write-Host "  WezTerm background assets" -ForegroundColor Green
     }
 
-    # Claude configs (explicit list; settings.template.json is injector input,
-    # never copied, and hooks/*.disabled + tdd-guard are intentionally excluded)
     $ClaudeDir = "$HOME/.claude"
     if (!(Test-Path $ClaudeDir)) {
         New-Item -ItemType Directory -Path $ClaudeDir -Force | Out-Null
     }
 
-    # Refresh the repo books front from the private corpus; failure is non-fatal
     $SyncBook = Join-Path $DotfilesDir 'scripts/sync-book.ps1'
     if (Test-Path -LiteralPath $SyncBook) {
         & pwsh -NoProfile -File $SyncBook
         if ($LASTEXITCODE -ne 0) {
             Write-Host "  sync-book.ps1 failed, continuing with shipped books" -ForegroundColor Yellow
         }
-    } else {
+    }
+    else {
         Write-Host "  sync-book.ps1 not found, continuing with shipped books" -ForegroundColor Yellow
     }
 
-    # Regenerate the books index from the refreshed front; failure is non-fatal
     $BooksIndex = Join-Path $DotfilesDir 'scripts/books-index.ps1'
     if (Test-Path -LiteralPath $BooksIndex) {
         & pwsh -NoProfile -File $BooksIndex
@@ -568,10 +505,10 @@ if (-not $SkipConfig) {
         }
     }
 
-    # CLAUDE.md carries a corpus root spliced for this machine between markers
     if (Test-Path -LiteralPath "$DotfilesDir/.claude/CLAUDE.md") {
         Copy-ClaudeMd "$DotfilesDir/.claude/CLAUDE.md" "$ClaudeDir/CLAUDE.md"
-    } else {
+    }
+    else {
         Write-Host "  .claude/CLAUDE.md not found, skipping corpus root splice" -ForegroundColor Yellow
     }
     Copy-Files @(
@@ -584,137 +521,25 @@ if (-not $SkipConfig) {
     Copy-ClaudeBooks
     Write-Host "  Claude configs" -ForegroundColor Green
 
-    # Merge settings template into settings.json (template values win for
-    # shared keys, live-only keys and ANTHROPIC_AUTH_TOKEN survive, retired
-    # keys are deleted)
     Merge-ClaudeSettings -TemplatePath "$DotfilesDir/.claude/settings.template.json" -TargetPath "$HOME/.claude/settings.json"
-
-    # OpenCode config (merge MCP servers)
-    $OpencodeConfigDir = "$ConfigDir/opencode"
-    if (!(Test-Path $OpencodeConfigDir)) {
-        New-Item -ItemType Directory -Path $OpencodeConfigDir -Force | Out-Null
-    }
-    $OpencodeConfigFile = "$OpencodeConfigDir/opencode.json"
-    $DotfilesOpencodeConfig = "$DotfilesDir/.config/opencode/opencode.windows.json"
-
-    if (!(Test-Path $OpencodeConfigFile)) {
-        # No existing config, copy from dotfiles
-        Copy-Item $DotfilesOpencodeConfig $OpencodeConfigFile -Force
-        Write-Host "  OpenCode config (created)" -ForegroundColor Green
-    } else {
-        # Existing config found, merge MCP servers
-        $ExistingConfig = Get-Content $OpencodeConfigFile -Raw | ConvertFrom-Json
-        $DotfilesConfig = Get-Content $DotfilesOpencodeConfig -Raw | ConvertFrom-Json
-
-        # Ensure mcp section exists and is an object (not scalar from previous bad merge)
-        if ($null -eq $ExistingConfig.mcp) {
-            $ExistingConfig | Add-Member -NotePropertyName "mcp" -NotePropertyValue @{}
-        } elseif ($ExistingConfig.mcp -isnot [PSCustomObject] -and $ExistingConfig.mcp -isnot [hashtable]) {
-            $ExistingConfig.PSObject.Properties.Remove("mcp")
-            $ExistingConfig | Add-Member -NotePropertyName "mcp" -NotePropertyValue @{}
-        }
-
-        # Helper function to compare objects
-        function Compare-Property {
-            param($Existing, $Dotfiles, $PropertyName)
-
-            # Guard: if Existing is not an object (e.g., string, int), treat as unequal
-            if ($Existing -isnot [PSCustomObject] -and $Existing -isnot [hashtable]) {
-                return $false
-            }
-
-            $ExistingValue = $Existing.$PropertyName
-            $DotfilesValue = $Dotfiles.$PropertyName
-
-            # Handle nested objects
-            if ($DotfilesValue -is [PSCustomObject]) {
-                if ($null -eq $ExistingValue) { return $false }
-                if ($ExistingValue -isnot [PSCustomObject]) { return $false }
-                foreach ($Prop in $DotfilesValue.PSObject.Properties) {
-                    if (!(Compare-Property -Existing $ExistingValue -Dotfiles $DotfilesValue -PropertyName $Prop.Name)) {
-                        return $false
-                    }
-                }
-                return $true
-            }
-
-            # Handle arrays
-            if ($DotfilesValue -is [Array]) {
-                if ($null -eq $ExistingValue) { return $false }
-                $ExistingJson = $ExistingValue | ConvertTo-Json -Compress
-                $DotfilesJson = $DotfilesValue | ConvertTo-Json -Compress
-                return $ExistingJson -eq $DotfilesJson
-            }
-
-            # Handle simple values
-            return "$ExistingValue" -eq "$DotfilesValue"
-        }
-
-        # Merge each MCP server from dotfiles
-        $MergedCount = 0
-        foreach ($Server in $DotfilesConfig.mcp.PSObject.Properties) {
-            $ServerName = $Server.Name
-            $ServerConfig = $Server.Value
-
-            if ($null -eq $ExistingConfig.mcp.$ServerName) {
-                # Server doesn't exist, add it
-                $ExistingConfig.mcp | Add-Member -NotePropertyName $ServerName -NotePropertyValue $ServerConfig -Force
-                $MergedCount++
-            } elseif ($ExistingConfig.mcp.$ServerName -isnot [PSCustomObject] -and $ExistingConfig.mcp.$ServerName -isnot [hashtable]) {
-                # Existing entry is a scalar (malformed), replace it entirely using Add-Member
-                $ExistingConfig.mcp.PSObject.Properties.Remove($ServerName)
-                $ExistingConfig.mcp | Add-Member -NotePropertyName $ServerName -NotePropertyValue $ServerConfig -Force
-                $MergedCount++
-            } else {
-                # Server exists, check if update needed
-                $NeedsUpdate = $false
-
-                foreach ($Prop in $ServerConfig.PSObject.Properties) {
-                    $PropName = $Prop.Name
-                    if (!(Compare-Property -Existing $ExistingConfig.mcp.$ServerName -Dotfiles $ServerConfig -PropertyName $PropName)) {
-                        $ExistingConfig.mcp.$ServerName.$PropName = $ServerConfig.$PropName
-                        $NeedsUpdate = $true
-                    }
-                }
-
-                if ($NeedsUpdate) {
-                    $MergedCount++
-                }
-            }
-        }
-
-        if ($MergedCount -gt 0) {
-            $ExistingConfig | ConvertTo-Json -Depth 10 | Set-Content $OpencodeConfigFile
-            Write-Host "  OpenCode config (merged $MergedCount server(s))" -ForegroundColor Green
-        } else {
-            Write-Host "  OpenCode config (up to date)" -ForegroundColor Cyan
-        }
-    }
 
     Write-Host "  Configs deployed" -ForegroundColor Green
     Write-Host ""
 
-    # Patch Claude LSP marketplace for Windows npm-installed servers
     Patch-ClaudeLspMarketplace
 }
 
-# Reload key functions into Global scope so changes take effect immediately
-# PowerShell's scope model prevents child scripts from modifying parent scope,
-# so we explicitly redefine critical functions with Global: scope
 $profilePath = $PROFILE.CurrentUserCurrentHost
 if (Test-Path $profilePath) {
-    # Define the Update-AllPackages function in Global scope with @args support
     Set-Item -Path Function:\Global:Update-AllPackages -Value {
         & "$env:USERPROFILE/dev/update-all.ps1" @args
     } -Force
 
-    # Recreate the 'up' alias in Global scope
     Set-Alias -Name up -Value Update-AllPackages -Scope Global -Force
 
     Write-Host "Profile functions reloaded into Global scope" -ForegroundColor Green
 }
 
-# Marker read by uninstall.sh; version comes from the CHANGELOG top entry
 $Changelog = Join-Path $DotfilesDir "CHANGELOG.md"
 $Version = "unknown"
 if (Test-Path $Changelog) {

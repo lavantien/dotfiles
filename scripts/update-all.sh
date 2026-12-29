@@ -1,19 +1,5 @@
 #!/usr/bin/env bash
-# Universal Update All Script - Linux/macOS/Windows (Git Bash)
-# Updates all package managers and tools
-# On Windows (Git Bash), skips Linux-only package managers that require sudo
-#
-# NOTE: Verbose mode is the default - all package manager output is shown.
-# No quiet/silent flags are used (--quiet, -q, etc.).
-#
-# Usage: ./update-all.sh [--skip-pip]
 
-# Note: set -e is intentionally NOT used because this script has its own
-# error handling via update_fail() and the failed counter. With set -e,
-# package manager failures would cause the entire script to exit instead
-# of continuing to update other package managers.
-
-# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -21,7 +7,6 @@ BLUE='\033[0;34m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
-# Detect OS
 detect_os() {
 	case "$(uname -s)" in
 	Linux*) echo "linux" ;;
@@ -33,69 +18,55 @@ detect_os() {
 	esac
 }
 
-# Check if running on Windows (Git Bash/MSYS/MINGW/CYGWIN)
 is_windows() {
-	# Note: Do NOT check for /mnt/c/Windows - that exists in WSL too
 	[[ -n "$MSYSTEM" ]] || [[ "$(uname -s)" =~ (MINGW|MSYS|CYGWIN) ]]
 }
 
-# Check if we should use sudo (false on Windows, true on Linux/macOS for system packages)
 should_use_sudo() {
-	# Never use sudo on Windows (even if Windows sudo exists)
 	if is_windows; then
 		return 1
 	fi
 	return 0
 }
 
-# Command exists checker
 cmd_exists() {
 	command -v "$1" >/dev/null 2>&1
 }
 
-# Find PowerShell 7+ (pwsh.exe) on Windows, fall back to powershell.exe (5.1)
 get_pwsh() {
 	if ! is_windows; then
 		echo "pwsh"
 		return 0
 	fi
 
-	# Try pwsh.exe (PowerShell 7+) first
 	if command -v pwsh.exe >/dev/null 2>&1; then
 		echo "pwsh.exe"
 		return 0
 	fi
 
-	# Fallback to powershell.exe (PowerShell 5.1) - may not work for all scripts
 	echo "powershell.exe"
 	return 0
 }
 
-# Run installer and verify the version actually changed, npm registry as the
-# external source of truth when npm_package_name is provided
 install_and_verify_version() {
 	local install_cmd="$1"
 	local binary_name="$2"
 	local version_cmd="$3"
-	local npm_package="${4:-}" # Optional
+	local npm_package="${4:-}"
 
-	# Get latest version from npm if package name provided (external source of truth)
 	local npm_version=""
 	if [[ -n "$npm_package" ]]; then
 		npm_version=$(npm view "$npm_package" version 2>/dev/null)
 	fi
 
-	# Get version before install
 	local version_before
 	version_before=$(eval "$version_cmd" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 
-	# Skip if already at latest version (based on external npm check)
 	if [[ -n "$npm_version" ]] && [[ "$version_before" == "$npm_version" ]]; then
 		update_skip "$binary_name already at latest version ($version_before)"
 		return 0
 	fi
 
-	# Run the installer
 	local output
 	output=$(eval "$install_cmd" 2>&1)
 	local exit_code=$?
@@ -105,35 +76,27 @@ install_and_verify_version() {
 		return 1
 	fi
 
-	# Get version after install
 	local version_after
 	version_after=$(eval "$version_cmd" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 
-	# Verify against npm version if available
 	if [[ -n "$npm_version" ]] && [[ -n "$version_after" ]] && [[ "$version_after" != "$npm_version" ]]; then
-		# Binary version doesn't match npm version - possible silent failure
 		echo -e "${YELLOW}⚠ Warning: Binary version ($version_after) differs from npm version ($npm_version)${NC}"
 		echo "$output" | grep -vE "^$|npm warn|\[?\[?" | head -20
 		update_success "$binary_name ($version_before -> $version_after, but npm says $npm_version)"
 		return 0
 	fi
 
-	# Compare versions
 	if [[ "$version_before" != "$version_after" ]] && [[ -n "$version_after" ]]; then
 		echo "$output" | grep -vE "^$|npm warn|\[?\[?" | head -20
 		update_success "$binary_name ($version_before -> $version_after)"
 	elif [[ -n "$version_before" ]]; then
 		update_skip "$binary_name already at latest version ($version_before)"
 	else
-		# Couldn't determine versions, show output and mark as updated
 		echo "$output" | grep -vE "^$|npm warn|\[?\[?" | head -20
 		update_success "$binary_name"
 	fi
 }
 
-# ============================================================================
-# PARSE ARGUMENTS
-# ============================================================================
 SKIP_PIP=false
 for arg in "$@"; do
 	case "$arg" in
@@ -141,22 +104,16 @@ for arg in "$@"; do
 	esac
 done
 
-# ============================================================================
-# LOAD USER CONFIGURATION
-# ============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Source config library if available
 if [[ -f "$ROOT_DIR/lib/config.sh" ]]; then
 	source "$ROOT_DIR/lib/config.sh"
 	CONFIG_FILE="$HOME/.dotfiles.config.yaml"
 	load_dotfiles_config "$CONFIG_FILE"
-	# Get config values (only when library is available)
 	CONFIG_CATEGORIES=$(get_config "categories" "$CONFIG_CATEGORIES")
 	CONFIG_SKIP_PACKAGES=$(get_config "skip_packages" "$CONFIG_SKIP_PACKAGES")
 else
-	# Defaults if config library not available
 	CONFIG_EDITOR="nvim"
 	CONFIG_TERMINAL="wezterm"
 	CONFIG_THEME="rose-pine"
@@ -164,13 +121,10 @@ else
 	CONFIG_SKIP_PACKAGES=""
 fi
 
-# Check if a package should be skipped
 should_skip_package() {
 	local package="$1"
-	# Parse skip_packages list (space or comma separated)
 	local skip_list="$CONFIG_SKIP_PACKAGES"
 	if [[ -n "$skip_list" ]]; then
-		# Replace commas with spaces for consistency
 		skip_list="${skip_list//, / }"
 		for skip_pkg in $skip_list; do
 			if [[ "$skip_pkg" == "$package" ]]; then
@@ -181,12 +135,10 @@ should_skip_package() {
 	return 1
 }
 
-# Counters
 updated=0
 skipped=0
 failed=0
 
-# Helpers
 update_section() {
 	echo -e "\n${CYAN}[$(date '+%H:%M:%S')]${NC} ${BLUE}$1${NC}"
 }
@@ -207,23 +159,16 @@ update_fail() {
 	local error_output="$2"
 	echo -e "${YELLOW}✗ Failed: $name${NC}"
 	if [[ -n "$error_output" ]]; then
-		# Show last 10 lines of error output for debugging
 		echo "$error_output" | tail -10 | sed 's/^/  /'
 	fi
 	failed=$((failed + 1))
 }
 
-# ============================================================================
-# ERROR HANDLING & TIMEOUTS
-# ============================================================================
-
-# Check if any package managers are available
 check_prerequisites() {
 	local has_manager=false
 
 	echo -e "\n${CYAN}Checking prerequisites...${NC}"
 
-	# Check for system package managers (skip on Windows even if WSL is available)
 	if ! is_windows; then
 		if cmd_exists apt || cmd_exists dnf || cmd_exists pacman || cmd_exists zypper; then
 			has_manager=true
@@ -231,7 +176,6 @@ check_prerequisites() {
 		fi
 	fi
 
-	# Check for language package managers
 	if cmd_exists brew; then
 		has_manager=true
 		echo -e "${GREEN}✓ Homebrew found${NC}"
@@ -271,13 +215,10 @@ check_prerequisites() {
 	echo ""
 }
 
-# Update helper: runs command directly, showing all output
 update_and_report() {
 	local cmd="$1"
 	local name="$2"
 
-	# Safety: On Windows, strip sudo from commands to prevent accidental elevation prompts
-	# This is a defensive measure in case any Linux-only commands slip through guards
 	if is_windows; then
 		cmd="${cmd//sudo /}"
 	fi
@@ -294,8 +235,6 @@ update_and_report() {
 	return 0
 }
 
-# pip install wrapper with a PEP 668 fallback: plain install first, retry
-# with --break-system-packages only on externally-managed-environment errors
 pip_install() {
 	local pip_cmd="$1"
 	shift
@@ -310,14 +249,11 @@ pip_install() {
 	return "$rc"
 }
 
-# Update helper for pip (handles list and update loop), pip_install failures
-# propagate into the failed counter instead of a blanket success line
 update_pip() {
 	local pip_cmd="$1"
 	local name="$2"
 	local rc=0
 	pip_install "$pip_cmd" --upgrade pip || rc=$?
-	# Update user packages only
 	while IFS='=' read -r pkg _; do
 		if [[ -n "$pkg" ]] && [[ ! "$pkg" =~ ^(pip|setuptools|wheel)$ ]]; then
 			pip_install "$pip_cmd" --upgrade --user "$pkg" || rc=$?
@@ -330,8 +266,6 @@ update_pip() {
 	update_success "$name"
 }
 
-# Update helper for dotnet tools (global scope; local scope dies without a
-# dotnet-tools.json manifest, which no target machine carries)
 update_dotnet_tools() {
 	local rc=0
 	local list
@@ -356,13 +290,9 @@ update_dotnet_tools() {
 	update_success "dotnet"
 }
 
-# ============================================================================
-# MAIN EXECUTION
-# ============================================================================
 _main() {
 	OS=$(detect_os)
 
-	# Check for available package managers
 	echo ""
 	echo -e "${CYAN}Checking package managers...${NC}"
 	has_manager=false
@@ -472,12 +402,8 @@ _main() {
 
 	start_time=$(date +%s)
 
-	# Run prerequisite checks
 	check_prerequisites
 
-	# ============================================================================
-	# APT (Debian/Ubuntu) - Skip on Windows (even if WSL is available)
-	# ============================================================================
 	if is_windows; then
 		update_skip "apt (skipped on Windows)"
 	elif cmd_exists apt; then
@@ -487,9 +413,6 @@ _main() {
 		update_skip "apt not found"
 	fi
 
-	# ============================================================================
-	# DNF (Fedora) - Skip on Windows
-	# ============================================================================
 	if is_windows; then
 		update_skip "dnf (skipped on Windows)"
 	elif cmd_exists dnf; then
@@ -499,9 +422,6 @@ _main() {
 		update_skip "dnf not found"
 	fi
 
-	# ============================================================================
-	# PACMAN (Arch Linux) - Skip on Windows
-	# ============================================================================
 	if is_windows; then
 		update_skip "pacman (skipped on Windows)"
 	elif cmd_exists pacman; then
@@ -511,9 +431,6 @@ _main() {
 		update_skip "pacman not found"
 	fi
 
-	# ============================================================================
-	# ZYPPER (openSUSE) - Skip on Windows
-	# ============================================================================
 	if is_windows; then
 		update_skip "zypper (skipped on Windows)"
 	elif cmd_exists zypper; then
@@ -523,9 +440,6 @@ _main() {
 		update_skip "zypper not found"
 	fi
 
-	# ============================================================================
-	# HOMEBREW
-	# ============================================================================
 	if cmd_exists brew; then
 		update_section "HOMEBREW"
 		update_and_report "brew update && brew upgrade --greedy && brew cleanup --prune=all" "brew"
@@ -533,9 +447,6 @@ _main() {
 		update_skip "brew not found"
 	fi
 
-	# ============================================================================
-	# SNAP - Skip on Windows (requires sudo)
-	# ============================================================================
 	if is_windows; then
 		update_skip "snap (skipped on Windows)"
 	elif cmd_exists snap; then
@@ -545,9 +456,6 @@ _main() {
 		update_skip "snap not found"
 	fi
 
-	# ============================================================================
-	# FLATPAK
-	# ============================================================================
 	if cmd_exists flatpak; then
 		update_section "FLATPAK"
 		update_and_report "flatpak update -y && flatpak uninstall --unused -y" "flatpak"
@@ -555,20 +463,13 @@ _main() {
 		update_skip "flatpak not found"
 	fi
 
-	# ============================================================================
-	# NPM (Node.js global packages)
-	# ============================================================================
 	update_section "NPM (Node.js global packages)"
 
-	# Skip if in skip list
 	if should_skip_package "npm"; then
 		update_skip "npm (in skip list)"
 	else
 		if cmd_exists npm; then
-			# Clean up invalid npm packages (names starting with dot from failed installs)
-			# These can't be removed via npm uninstall due to invalid names, must delete directly
 			if is_windows; then
-				# Multiple possible locations for npm global modules on Windows
 				local npm_locations=(
 					"$APPDATA/npm/node_modules"
 					"$HOME/scoop/persist/nodejs/bin/node_modules"
@@ -578,25 +479,21 @@ _main() {
 				for npm_global_modules in "${npm_locations[@]}"; do
 					if [[ -d "$npm_global_modules" ]]; then
 						local invalid_count=0
-						# Method 1: Use glob pattern (skip known valid dot dirs)
 						for pkg_dir in "$npm_global_modules"/.*; do
 							if [[ -d "$pkg_dir" ]]; then
 								local pkg_name
 								pkg_name=$(basename "$pkg_dir")
-								# Skip valid dot directories
 								[[ "$pkg_name" == "." || "$pkg_name" == ".." || "$pkg_name" == ".bin" || "$pkg_name" == ".github" || "$pkg_name" == ".modules.yaml" ]] && continue
 								echo -e "  ${YELLOW}Removing invalid package: $pkg_name${NC}"
 								rm -rf "$pkg_dir" 2>/dev/null || true
 								((invalid_count++)) || true
 							fi
 						done
-						# Method 2: Also try ls to catch any missed
 						while IFS= read -r pkg_dir; do
 							[[ -z "$pkg_dir" ]] && continue
 							local pkg_name
 							pkg_name=$(basename "$pkg_dir")
 							[[ "$pkg_name" == .* ]]
-							# Skip valid dot directories
 							[[ "$pkg_name" == "." || "$pkg_name" == ".." || "$pkg_name" == ".bin" || "$pkg_name" == ".github" || "$pkg_name" == ".modules.yaml" ]] && continue
 							echo -e "  ${YELLOW}Removing invalid package: $pkg_name${NC}"
 							rm -rf "$pkg_dir" 2>/dev/null || true
@@ -609,16 +506,13 @@ _main() {
 					echo -e "  ${GREEN}Removed $total_invalid_count invalid package(s)${NC}"
 				fi
 			else
-				# Unix: try npm uninstall first, then manual cleanup
 				local invalid_packages
 				invalid_packages=$(npm list -g --depth=0 2>/dev/null | grep -oE '\.[a-zA-Z0-9_-]+' || true)
 				if [[ -n "$invalid_packages" ]]; then
 					echo -e "  ${YELLOW}Cleaning up invalid npm packages...${NC}"
 					while IFS= read -r pkg; do
 						[[ -z "$pkg" ]] && continue
-						# Try npm uninstall first
 						npm uninstall -g "$pkg" >/dev/null 2>&1 || true
-						# If still exists, remove from filesystem
 						local npm_global="${NPM_CONFIG_PREFIX:-$HOME/.npm-global}/lib/node_modules"
 						if [[ -d "$npm_global/.$pkg" ]]; then
 							rm -rf "$npm_global/.$pkg" 2>/dev/null || true
@@ -632,9 +526,6 @@ _main() {
 		fi
 	fi
 
-	# ============================================================================
-	# YARN (global packages)
-	# ============================================================================
 	update_section "YARN (global packages)"
 
 	if should_skip_package "yarn"; then
@@ -647,9 +538,6 @@ _main() {
 		fi
 	fi
 
-	# ============================================================================
-	# PNPM
-	# ============================================================================
 	update_section "PNPM (global packages)"
 
 	if should_skip_package "pnpm"; then
@@ -662,31 +550,24 @@ _main() {
 		fi
 	fi
 
-	# ============================================================================
-	# BUN (JavaScript runtime and package manager)
-	# ============================================================================
 	update_section "BUN"
 
 	if should_skip_package "bun"; then
 		update_skip "bun (in skip list)"
 	else
 		if cmd_exists bun; then
-			# First upgrade bun itself
 			bun_upgrade_output=$(bun upgrade 2>&1)
 			bun_exit_code=$?
 
-			# Check if there are global packages to update
 			global_packages=$(bun pm ls -g 2>/dev/null | grep -cE "^\w" || true)
 
 			if [[ $global_packages -gt 0 ]]; then
-				# Only run bun update -g if there are global packages
 				bun_update_output=$(bun update -g 2>&1)
 				bun_update_exit_code=$?
 
 				if [[ $bun_update_exit_code -eq 0 ]]; then
 					update_success "bun"
 				else
-					# bun update -g can fail if no packages need updating
 					if echo "$bun_update_output" | grep -qiE "No package.json|nothing to update|up to date"; then
 						update_success "bun (up to date)"
 					else
@@ -694,7 +575,6 @@ _main() {
 					fi
 				fi
 			else
-				# No global packages, just report bun upgrade status
 				if [[ $bun_exit_code -eq 0 ]]; then
 					update_success "bun"
 				else
@@ -706,9 +586,6 @@ _main() {
 		fi
 	fi
 
-	# ============================================================================
-	# GUP (Go global packages): go installs gup when missing, gup updates all
-	# ============================================================================
 	if cmd_exists gup; then
 		update_section "GUP (Go global packages)"
 		update_and_report "gup update" "gup"
@@ -719,9 +596,6 @@ _main() {
 		update_skip "gup not found"
 	fi
 
-	# ============================================================================
-	# RUSTUP (Rust toolchain)
-	# ============================================================================
 	if cmd_exists rustup; then
 		update_section "RUSTUP (Rust toolchain)"
 		update_and_report "rustup update" "rustup"
@@ -729,17 +603,11 @@ _main() {
 		update_skip "rustup not found"
 	fi
 
-	# ============================================================================
-	# CARGO-UPDATE (install if missing)
-	# ============================================================================
 	if cmd_exists cargo && ! cmd_exists cargo-install-update; then
 		update_section "CARGO-UPDATE (installing)"
 		update_and_report "cargo install cargo-update" "cargo-update"
 	fi
 
-	# ============================================================================
-	# CARGO (Rust packages)
-	# ============================================================================
 	if cmd_exists cargo; then
 		update_section "CARGO (Rust packages)"
 		if cmd_exists cargo-install-update; then
@@ -751,9 +619,6 @@ _main() {
 		update_skip "cargo not found"
 	fi
 
-	# ============================================================================
-	# DOTNET TOOLS
-	# ============================================================================
 	if cmd_exists dotnet; then
 		update_section "DOTNET TOOLS"
 		update_dotnet_tools
@@ -761,9 +626,6 @@ _main() {
 		update_skip "dotnet not found"
 	fi
 
-	# ============================================================================
-	# PIP (Python packages)
-	# ============================================================================
 	if [[ "$SKIP_PIP" != "true" ]]; then
 		if cmd_exists pip; then
 			update_section "PIP (Python packages)"
@@ -778,9 +640,6 @@ _main() {
 		update_skip "pip (skipped by --skip-pip flag)"
 	fi
 
-	# ============================================================================
-	# POETRY (Python)
-	# ============================================================================
 	if cmd_exists poetry; then
 		update_section "POETRY (Python packages)"
 		update_and_report "poetry self update" "poetry"
@@ -788,9 +647,6 @@ _main() {
 		update_skip "poetry not found"
 	fi
 
-	# ============================================================================
-	# UV (Python package manager)
-	# ============================================================================
 	if cmd_exists uv; then
 		update_section "UV (Python package manager)"
 		curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -803,9 +659,6 @@ _main() {
 		update_skip "uv not found"
 	fi
 
-	# ============================================================================
-	# COMPOSER (PHP packages)
-	# ============================================================================
 	if cmd_exists composer; then
 		update_section "COMPOSER (PHP global packages)"
 		update_and_report "composer global update" "composer"
@@ -813,9 +666,6 @@ _main() {
 		update_skip "composer not found"
 	fi
 
-	# ============================================================================
-	# SPIN (Rust toolchain alternative)
-	# ============================================================================
 	if cmd_exists spin; then
 		update_section "SPIN"
 		update_and_report "spin upgrade" "spin"
@@ -823,11 +673,6 @@ _main() {
 		update_skip "spin not found"
 	fi
 
-	# ============================================================================
-	# NEOVIM (plugins and treesitter parsers)
-	# ============================================================================
-	# Both calls block until their work finishes: vim.pack.update() with force
-	# waits internally, and the nvim-treesitter Task:wait() pumps the loop.
 	if cmd_exists nvim; then
 		update_section "NEOVIM (plugins and parsers)"
 		update_and_report \
@@ -840,15 +685,10 @@ _main() {
 		update_skip "nvim not found"
 	fi
 
-	# ============================================================================
-	# CLAUDE CODE CLI
-	# ============================================================================
 	if cmd_exists claude; then
 		update_section "CLAUDE CODE CLI"
 
 		if is_windows; then
-			# Use native installer on Windows
-			# Remove old bun/npm global packages
 			if cmd_exists bun; then
 				bun remove -g @anthropic-ai/claude-code 2>/dev/null || true
 			fi
@@ -858,105 +698,12 @@ _main() {
 			pwsh.exe -Command "irm https://claude.ai/install.ps1 | iex"
 			update_success "claude-code (updated via native installer)"
 		else
-			# Use bash script on Unix-like systems
 			install_and_verify_version "curl -fsSL https://claude.ai/install.sh | bash" "claude-code" "claude --version" "@anthropic-ai/claude-code"
 		fi
 	else
 		update_skip "claude-code not found"
 	fi
 
-	# ============================================================================
-	# OPENCODE AI CLI
-	# ============================================================================
-	update_section "OPENCODE AI CLI"
-
-	# The bash installer installs to $HOME/.opencode/bin/opencode
-	local opencode_exe="$HOME/.opencode/bin/opencode"
-
-	# First, clean up any old npm shims that might shadow the official binary
-	# This prevents confusion where `opencode --version` returns old version
-	local npm_bin npm_bin_alt
-	if [[ -d "$NPM_CONFIG_PREFIX" ]]; then
-		npm_bin="$NPM_CONFIG_PREFIX/bin"
-	else
-		npm_bin="$HOME/.npm-global/bin"
-	fi
-	# Also check standard npm location on Windows via Git Bash
-	if [[ -n "$APPDATA" ]]; then
-		npm_bin_alt="$APPDATA/npm"
-	fi
-
-	for shim_loc in "$npm_bin" "$npm_bin_alt"; do
-		[[ -d "$shim_loc" ]] || continue
-		for shim in "$shim_loc"/opencode "$shim_loc"/opencode.cmd; do
-			if [[ -f "$shim" ]]; then
-				echo -e "  ${YELLOW}Removing old npm shim: $(basename "$shim")${NC}"
-				rm -f "$shim" 2>/dev/null || true
-			fi
-		done
-	done
-
-	# Also remove npm/bun-installed opencode packages
-	if cmd_exists npm; then
-		npm uninstall -g opencode-ai 2>/dev/null || true
-	fi
-	if cmd_exists bun; then
-		bun remove -g opencode-ai 2>/dev/null || true
-	fi
-
-	# Check if opencode binary exists at the official installer location
-	if [[ -f "$opencode_exe" ]]; then
-		# Get current version by running the binary directly (not via PATH)
-		local version_before
-		version_before=$("$opencode_exe" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-
-		# Get latest version from npm registry
-		local latest_version
-		latest_version=$(npm view opencode-ai version 2>/dev/null)
-
-		# Skip if already at latest
-		if [[ -n "$latest_version" ]] && [[ "$version_before" == "$latest_version" ]]; then
-			update_skip "opencode already at latest version ($version_before)"
-		else
-			# Stop any running opencode processes (Windows can't replace running executables)
-			if [[ "$OS" == "windows" ]] || [[ -n "$APPDATA" ]]; then
-				if cmd_exists taskkill; then
-					taskkill //F //IM opencode.exe 2>/dev/null || true
-					sleep 0.5
-				fi
-			elif cmd_exists pkill; then
-				pkill -x opencode 2>/dev/null || true
-				sleep 0.5
-			fi
-
-			# Run the official installer via bash
-			local output
-			output=$(curl -fsSL https://opencode.ai/install | bash 2>&1)
-			local exit_code=$?
-
-			if [[ $exit_code -eq 0 ]] && [[ -f "$opencode_exe" ]]; then
-				# Get version after update from the newly installed binary
-				local version_after
-				version_after=$("$opencode_exe" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-
-				if [[ -n "$version_after" ]] && [[ "$version_before" != "$version_after" ]]; then
-					update_success "opencode ($version_before -> $version_after)"
-				elif [[ -n "$version_after" ]]; then
-					update_success "opencode (up to date at $version_after)"
-				else
-					update_success "opencode (installer completed)"
-				fi
-			else
-				update_fail "opencode" "$output"
-			fi
-		fi
-	else
-		update_skip "opencode not found at $opencode_exe"
-	fi
-
-	# ============================================================================
-	# SUMMARY
-	# ============================================================================
 	end_time=$(date +%s)
 	duration=$((end_time - start_time))
 	minutes=$((duration / 60))
@@ -976,7 +723,6 @@ _main() {
 	exit 0
 }
 
-# Only run main if script is executed (not sourced)
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 	_main
 fi

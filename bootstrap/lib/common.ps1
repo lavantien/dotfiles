@@ -1,23 +1,11 @@
-# Common functions for bootstrap scripts (PowerShell)
-# Cross-platform utilities for logging, platform detection, and command execution
-
-# ============================================================================
-# GLOBAL VARIABLES
-# ============================================================================
 $Script:InstalledPackages = @()
 $Script:SkippedPackages = @()
 $Script:FailedPackages = @()
 
-# Default options (only set if not already set by the caller)
 if (-not (Test-Path variable:Script:Interactive)) { $Script:Interactive = $true }
 if (-not (Test-Path variable:Script:DryRun)) { $Script:DryRun = $false }
 if (-not (Test-Path variable:Script:Categories)) { $Script:Categories = "full" }
 if (-not (Test-Path variable:Script:Verbose)) { $Script:Verbose = $false }
-
-# ============================================================================
-# COLORS
-# ============================================================================
-# Note: PowerShell colors work differently - we use Write-Host with -ForegroundColor
 
 function Write-Color {
     param(
@@ -27,9 +15,6 @@ function Write-Color {
     Write-Host $Message -ForegroundColor $Color
 }
 
-# ============================================================================
-# LOGGING FUNCTIONS
-# ============================================================================
 function Write-Info {
     param([string]$Message)
     Write-Color "[INFO] $Message" Cyan
@@ -73,9 +58,6 @@ function Write-Section {
     Write-Host "`n$Message" -ForegroundColor Cyan
 }
 
-# ============================================================================
-# PROGRESS TRACKING
-# ============================================================================
 function Track-Installed {
     param(
         [string]$Name,
@@ -83,7 +65,8 @@ function Track-Installed {
     )
     if ($Description) {
         $Script:InstalledPackages += "$Name ($Description)"
-    } else {
+    }
+    else {
         $Script:InstalledPackages += $Name
     }
 }
@@ -95,7 +78,8 @@ function Track-Skipped {
     )
     if ($Description) {
         $Script:SkippedPackages += "$Name ($Description)"
-    } else {
+    }
+    else {
         $Script:SkippedPackages += $Name
     }
 }
@@ -107,7 +91,8 @@ function Track-Failed {
     )
     if ($Description) {
         $Script:FailedPackages += "$Name ($Description)"
-    } else {
+    }
+    else {
         $Script:FailedPackages += $Name
     }
 }
@@ -135,49 +120,37 @@ function Write-Summary {
     Write-Host ""
 }
 
-# Clear tracking
 function Reset-Tracking {
     $Script:InstalledPackages = @()
     $Script:SkippedPackages = @()
     $Script:FailedPackages = @()
 }
 
-# ============================================================================
-# COMMAND EXISTENCE CHECK
-# ============================================================================
 function Test-Command {
     param([string]$Command)
 
-    # Guard against null or empty command
     if ([string]::IsNullOrEmpty($Command)) {
         return $false
     }
 
-    # Try Get-Command first (PowerShell native)
     $cmd = $null
     try {
         $cmd = Get-Command -Name $Command -ErrorAction Stop
     }
     catch {
-        # Command doesn't exist, $cmd remains null
     }
     if ($cmd) {
         return $true
     }
 
-    # Additional check: directories that may not be in PATH yet
-    if ($IsWindows -or $true) {  # Always true on Windows PowerShell
-        # Python Scripts directory (common for pip-installed tools)
-        # Check both generic and version-specific paths (e.g., Python\Python313\Scripts)
+    if ($IsWindows -or $true) {
         $pythonBaseDir = Join-Path $env:APPDATA "Python"
         if (Test-Path $pythonBaseDir) {
-            # Check version-specific directories first (Python313\Scripts, Python312\Scripts, etc.)
             $pythonScriptsDirs = @()
             Get-ChildItem $pythonBaseDir -Directory -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -match "^Python\d+" } |
                 ForEach-Object { $pythonScriptsDirs += (Join-Path $_.FullName "Scripts") }
 
-            # Also check the generic Scripts directory
             $pythonScriptsDirs += Join-Path $pythonBaseDir "Scripts"
 
             foreach ($scriptsDir in $pythonScriptsDirs) {
@@ -190,18 +163,14 @@ function Test-Command {
             }
         }
 
-        # Additional check: User's local bin directories
         $localBins = @(
             "$env:USERPROFILE\.cargo\bin",
             "$env:USERPROFILE\.local\bin",
-            "$env:USERPROFILE\.opencode\bin",
             "$env:USERPROFILE\.dotnet\tools",
-            # Coursier (Scala/Clojure/JVM tool installer) - Windows uses LOCALAPPDATA
             "$env:LOCALAPPDATA\Coursier\data\bin"
         )
         foreach ($binDir in $localBins) {
             if (Test-Path $binDir) {
-                # Check for both .exe and .bat (Coursier apps on Windows use .bat)
                 $exePath = Join-Path $binDir "$Command.exe"
                 $batPath = Join-Path $binDir "$Command.bat"
                 if ((Test-Path $exePath) -or (Test-Path $batPath)) {
@@ -214,15 +183,11 @@ function Test-Command {
     return $false
 }
 
-# Alias for backwards compatibility
 function cmd_exists {
     param([string]$Command)
     Test-Command -Command $Command
 }
 
-# ============================================================================
-# PLATFORM DETECTION
-# ============================================================================
 function Get-OSPlatform {
     if ($IsWindows -or ($null -eq $IsWindows -and $env:OS -like "*Windows*")) {
         return "windows"
@@ -240,9 +205,6 @@ function Get-WindowsVersion {
     return [Environment]::OSVersion.Version
 }
 
-# ============================================================================
-# CONFIRMATION PROMPT
-# ============================================================================
 function Read-Confirmation {
     param(
         [string]$Prompt,
@@ -274,9 +236,6 @@ function Read-Confirmation {
     }
 }
 
-# ============================================================================
-# COMMAND EXECUTION WRAPPERS
-# ============================================================================
 function Invoke-CommandSafe {
     param(
         [string]$Command,
@@ -303,7 +262,6 @@ function Invoke-CommandSafe {
     }
 }
 
-# Safe install wrapper - continues on failure
 function Invoke-SafeInstall {
     param(
         [scriptblock]$InstallFunc,
@@ -321,9 +279,6 @@ function Invoke-SafeInstall {
     }
 }
 
-# ============================================================================
-# PATH MANAGEMENT
-# ============================================================================
 function Add-ToPath {
     param(
         [string]$Path,
@@ -333,22 +288,19 @@ function Add-ToPath {
     $target = if ($User) { "User" } else { "Machine" }
     $currentPath = [Environment]::GetEnvironmentVariable("Path", $target)
 
-    # Check if path is already in PATH (exact match, not substring)
     $pathParts = $currentPath -split ';'
     $alreadyInPath = $pathParts -contains $Path
 
     if (-not $alreadyInPath) {
-        # SAFETY: Handle empty currentPath to avoid leading semicolon
         if ([string]::IsNullOrWhiteSpace($currentPath)) {
             [Environment]::SetEnvironmentVariable("Path", $Path, $target)
-        } else {
+        }
+        else {
             [Environment]::SetEnvironmentVariable("Path", "$currentPath;$Path", $target)
         }
         Write-Info "Added to PATH ($target): $Path"
     }
 
-    # Always add to current session PATH if the directory exists
-    # This ensures tools are available immediately in the current session
     if (Test-Path $Path) {
         $sessionPathParts = $env:Path -split ';'
         if ($Path -notin $sessionPathParts) {
@@ -358,20 +310,16 @@ function Add-ToPath {
 }
 
 function Refresh-Path {
-    # Refresh PATH for current session from registry
-    # SAFETY: Preserve current session PATH as fallback to prevent data loss
     $originalPath = $env:Path
 
     $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 
-    # Safety check: if both are null/empty, keep original PATH
     if ([string]::IsNullOrWhiteSpace($machinePath) -and [string]::IsNullOrWhiteSpace($userPath)) {
         Write-WarningMsg "Both User and Machine PATH registry values are empty. Preserving current session PATH."
         return
     }
 
-    # Build PATH from registry values, filtering out empty values
     $pathParts = @()
     if (-not [string]::IsNullOrWhiteSpace($userPath)) {
         $pathParts += $userPath -split ';'
@@ -380,9 +328,6 @@ function Refresh-Path {
         $pathParts += $machinePath -split ';'
     }
 
-    # Preserve important system paths that may not be in registry
-    # WindowsApps is added dynamically by Windows for Store apps (winget, etc.)
-    # WinGet Links is where winget installs package shims
     $systemPathsToPreserve = @(
         "$env:LOCALAPPDATA\Microsoft\WindowsApps",
         "$env:LOCALAPPDATA\Microsoft\WinGet\Links"
@@ -390,7 +335,6 @@ function Refresh-Path {
 
     foreach ($sysPath in $systemPathsToPreserve) {
         if (Test-Path $sysPath -ErrorAction SilentlyContinue) {
-            # Check if it's in original PATH but not in registry PATH
             $originalHasPath = $originalPath -split ';' | Where-Object { $_ -eq $sysPath }
             $registryHasPath = $pathParts | Where-Object { $_ -eq $sysPath }
             if ($originalHasPath -and -not $registryHasPath) {
@@ -401,15 +345,13 @@ function Refresh-Path {
 
     if ($pathParts.Count -gt 0) {
         $env:Path = ($pathParts | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique) -join ';'
-    } else {
-        # Fallback to original if something went wrong
+    }
+    else {
         $env:Path = $originalPath
         Write-WarningMsg "Failed to build PATH from registry. Preserving current session PATH."
     }
 }
 
-# Initialize user PATH with all common development tool directories
-# This ensures tools installed via package managers are discoverable
 function Initialize-UserPath {
     [CmdletBinding()]
     param()
@@ -418,25 +360,16 @@ function Initialize-UserPath {
 
     $pathsAdded = 0
 
-    # Common user bin directories for development tools
     $userPaths = @(
-        # Cargo (Rust)
         "$env:USERPROFILE\.cargo\bin",
-        # .NET tools
         "$env:USERPROFILE\.dotnet\tools",
-        # Go (if GOPATH not set or using default)
         "$env:USERPROFILE\go\bin",
-        # Scoop (Windows package manager)
         "$env:USERPROFILE\scoop\shims",
-        # Coursier (Scala/Clojure/JVM tool installer) - Windows uses LOCALAPPDATA
         "$env:LOCALAPPDATA\Coursier\data\bin",
-        # pnpm (Node.js package manager)
         "$env:LOCALAPPDATA\pnpm",
-        # npm global (may vary by version)
         "$env:APPDATA\npm"
     )
 
-    # Python installation directories (LOCALAPPDATA for Windows Store/official installer)
     $pythonProgramDir = Join-Path $env:LOCALAPPDATA "Programs\Python"
     if (Test-Path $pythonProgramDir) {
         $pythonVersionDirs = Get-ChildItem $pythonProgramDir -Directory -ErrorAction SilentlyContinue |
@@ -450,10 +383,8 @@ function Initialize-UserPath {
         }
     }
 
-    # Python pip user packages - check version-specific directories (APPDATA for pip user)
     $pythonBaseDir = Join-Path $env:APPDATA "Python"
     if (Test-Path $pythonBaseDir) {
-        # Find all version-specific Python directories (Python313, Python312, etc.)
         $pythonVersionDirs = Get-ChildItem $pythonBaseDir -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -match "^Python\d+" }
 
@@ -464,16 +395,12 @@ function Initialize-UserPath {
             }
         }
 
-        # Also check the generic Scripts directory
         $genericScriptsPath = Join-Path $pythonBaseDir "Scripts"
         if (Test-Path $genericScriptsPath) {
             $userPaths += $genericScriptsPath
         }
     }
 
-    # Note: Scoop apps are accessed via shims directory (already in $userPaths above)
-    # Individual scoop app paths are NOT added - scoop's shim system handles this
-    # EXCEPTION: nodejs needs direct PATH access for npm (shims don't fully proxy npm)
     $nodejsPath = Join-Path $env:USERPROFILE "scoop\apps\nodejs\current"
     if (Test-Path $nodejsPath) {
         $userPaths += $nodejsPath
@@ -491,7 +418,6 @@ function Initialize-UserPath {
         }
     }
 
-    # Refresh current session PATH
     Refresh-Path
 
     if ($pathsAdded -gt 0) {
@@ -502,29 +428,21 @@ function Initialize-UserPath {
     }
 }
 
-# ============================================================================
-# NPM PACKAGE VERSION CHECKING
-# ============================================================================
-
-# Check if an npm package needs install or update
-# Returns $true if package needs to be installed or updated
 function Test-NpmPackageNeedsUpdate {
     param(
         [string]$Package
     )
 
-    # Check if package is installed (top-level only)
     try {
         $installed = npm list -g --json --depth=0 $Package 2>$null | ConvertFrom-Json
         if (-not ($installed.dependencies.PSObject.Properties.Name -contains $Package)) {
-            return $true  # Not installed, needs install
+            return $true
         }
     }
     catch {
-        return $true  # Error checking, assume needs install
+        return $true
     }
 
-    # Get current installed version (top-level only)
     $currentVersion = ""
     try {
         $installed = npm list -g --json --depth=0 $Package 2>$null | ConvertFrom-Json
@@ -533,37 +451,28 @@ function Test-NpmPackageNeedsUpdate {
         }
     }
     catch {
-        # If we can't get version, play it safe and don't reinstall
         return $false
     }
 
-    # If no version found, don't reinstall
     if ([string]::IsNullOrEmpty($currentVersion)) {
         return $false
     }
 
-    # Get latest version from npm registry
     $latestVersion = ""
     try {
         $latestVersion = npm view $Package version 2>$null
     }
     catch {
-        # If we can't check latest, assume current is fine
         return $false
     }
 
-    # Compare versions
     if ($currentVersion -eq $latestVersion) {
-        return $false  # Up to date
+        return $false
     }
 
-    # Current version is different from latest, need update
     return $true
 }
 
-# ============================================================================
-# STATE MANAGEMENT
-# ============================================================================
 $StateFile = Join-Path $env:USERPROFILE ".dotfiles-bootstrap-state"
 
 function Save-State {
@@ -581,7 +490,7 @@ function Get-InstalledState {
 
     if (Test-Path $StateFile) {
         $line = Select-String -Path $StateFile -Pattern "^$Tool\|" |
-                Select-Object -Last 1
+            Select-Object -Last 1
         if ($line) {
             return ($line.Line -split '\|')[1]
         }
@@ -589,9 +498,6 @@ function Get-InstalledState {
     return $null
 }
 
-# ============================================================================
-# HELPERS
-# ============================================================================
 function Test-Admin {
     $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($currentUser)
@@ -603,6 +509,3 @@ function Restart-ShellPrompt {
     Write-Host "Please restart your shell or run the following to apply changes:" -ForegroundColor Yellow
     Write-Host ". `$PROFILE" -ForegroundColor Cyan
 }
-
-# Functions are automatically available when sourced with '.'
-# No Export-ModuleMember needed for dot-sourced files

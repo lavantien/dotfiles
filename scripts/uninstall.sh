@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# Uninstall Script - Safely removes dotfiles deployments
-# Usage: ./uninstall.sh [--dry-run] [--keep-backups] [--verify-only]
 
 set -e
 
-# ============================================================================
-# SETUP
-# ============================================================================
-
-# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -18,7 +11,6 @@ NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Defaults
 DRY_RUN=false
 KEEP_BACKUPS=false
 VERIFY_ONLY=false
@@ -26,15 +18,8 @@ DELETED_COUNT=0
 SKIPPED_COUNT=0
 SKIP_REMAINING=false
 
-# Dotfiles marker file (created during deploy)
 DOTFILES_MARKER="$HOME/.dotfiles-installed"
 
-# Files and directories the deploy scripts actually write (deploy.sh on
-# Linux/macOS, deploy.ps1 on Windows). Legacy deployments also carried
-# ~/.bashrc ~/.bash_profile ~/.gitignore ~/.gitattributes ~/.editorconfig
-# ~/init.lua ~/wezterm.lua and ~/.config/powershell, but deploy stopped
-# writing those, so they are left to the user and only mentioned here as
-# migration context.
 DOTFILES_FILES=(
 	"$HOME/.bash_aliases"
 	"$HOME/.zshrc"
@@ -42,7 +27,6 @@ DOTFILES_FILES=(
 	"$HOME/.config/nvim"
 	"$HOME/.config/wezterm"
 	"$HOME/.config/git/hooks"
-	"$HOME/.config/opencode/opencode.json"
 	"$HOME/assets"
 	"$HOME/dev/git-clone-all.sh"
 	"$HOME/dev/git-update-repos.sh"
@@ -56,10 +40,6 @@ DOTFILES_FILES=(
 	"$HOME/.claude/books"
 	"$HOME/.claude/settings.json"
 )
-
-# ============================================================================
-# UNINSTALL FUNCTIONS
-# ============================================================================
 
 log_info() { echo -e "${BLUE}[INFO]${NC} $1"; }
 log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
@@ -97,15 +77,6 @@ parse_args() {
 	done
 }
 
-# ============================================================================
-# PROMPT CONTRACT (single-char y/n/a answers)
-# ============================================================================
-
-# Classify one reply line under the single-char contract.
-# Prints yes, no, or all. A single trailing CR is stripped first so CRLF
-# stdin (cmd.exe pipes) classifies like LF. EOF, an empty line, and any
-# input that is not exactly one y, n, or a byte (longer words, padding,
-# multibyte) prints no.
 classify_reply() {
 	local reply="$1" allow_all="$2"
 	reply="${reply%$'\r'}"
@@ -118,14 +89,12 @@ classify_reply() {
 	fi
 }
 
-# Ask a (y/n) question. Returns 0 for yes, 1 for no or unreadable input.
 ask_yn() {
 	local reply=""
 	IFS= read -r -p "$1 (y/n) " reply || true
 	[[ "$(classify_reply "$reply" false)" == "yes" ]]
 }
 
-# Ask a (y/n/a) question. Returns 0 for yes, 1 for no, 2 for a (skip the rest).
 ask_yna() {
 	local reply="" answer
 	IFS= read -r -p "$1 (y/n/a) " reply || true
@@ -137,12 +106,6 @@ ask_yna() {
 	esac
 }
 
-# ============================================================================
-# UNINSTALL FUNCTIONS
-# ============================================================================
-
-# Check if file is a dotfile deployment
-# Safe verification: check for dotfiles marker or known backup
 is_dotfile_deployment() {
 	local path="$1"
 
@@ -150,19 +113,16 @@ is_dotfile_deployment() {
 		return 1
 	fi
 
-	# Check for dotfiles marker
 	if [[ -f "$DOTFILES_MARKER" ]]; then
 		return 0
 	fi
 
-	# Check for .dotfiles-backup in same directory
 	local dir
 	dir="$(dirname "$path")"
 	if [[ -f "$dir/.dotfiles-backup" ]] || [[ -d "$dir/.dotfiles-backup" ]]; then
 		return 0
 	fi
 
-	# Check for backup file with .dotfiles-backup- prefix
 	local backup_path
 	for backup_path in "${path}.dotfiles-backup-"*; do
 		if [[ -e "$backup_path" ]]; then
@@ -173,7 +133,6 @@ is_dotfile_deployment() {
 	return 1
 }
 
-# Safe removal with prompt
 safe_remove() {
 	local path="$1"
 
@@ -252,8 +211,6 @@ remove_backup_dir() {
 }
 
 remove_marker() {
-	# An uninstall that removed nothing is an abort, the deployment stays
-	# marked so future runs still verify against the marker
 	if [[ "$DELETED_COUNT" -gt 0 ]] && [[ -f "$DOTFILES_MARKER" ]] && [[ "$VERIFY_ONLY" == "false" ]] && [[ "$DRY_RUN" == "false" ]]; then
 		echo ""
 		echo -e "${YELLOW}=== Cleanup ===${NC}"
@@ -263,9 +220,6 @@ remove_marker() {
 	fi
 }
 
-# Undo the git hook wiring deploy set; when the whole .gitconfig was removed
-# the keys went with it, and while the hooks dir itself is still deployed the
-# wiring is live, so only a surviving file next to a gone hooks dir needs it.
 undo_git_wiring() {
 	if [[ "$VERIFY_ONLY" == "true" ]] || [[ "$DRY_RUN" == "true" ]]; then
 		return 0
@@ -280,10 +234,6 @@ undo_git_wiring() {
 	git config --global --unset init.templatedir >/dev/null 2>&1 || true
 }
 
-# ============================================================================
-# MAIN UNINSTALL PROCESS
-# ============================================================================
-
 main() {
 	parse_args "$@"
 
@@ -296,14 +246,12 @@ main() {
 	echo -e "${CYAN}========================================${NC}"
 	echo ""
 
-	# Verify dotfiles installation
 	if [[ ! -f "$DOTFILES_MARKER" ]]; then
 		log_warning "Dotfiles marker not found: $DOTFILES_MARKER"
 		log_warning "Cannot verify if files are dotfile deployments"
 		log_warning "Proceeding with best-effort verification..."
 	fi
 
-	# Scan for dotfiles deployments
 	echo -e "${YELLOW}=== Scanning for Dotfile Deployments ===${NC}"
 	echo ""
 
@@ -319,7 +267,6 @@ main() {
 	remove_marker
 	undo_git_wiring
 
-	# Print summary
 	echo ""
 	echo -e "${CYAN}========================================${NC}"
 	echo -e "${CYAN}       Uninstall Summary${NC}"
@@ -350,7 +297,6 @@ main() {
 	return 0
 }
 
-# Sourced runs (bats) define the functions only; direct runs uninstall.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	main "$@"
 fi

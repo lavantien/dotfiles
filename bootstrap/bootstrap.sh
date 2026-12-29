@@ -7,11 +7,8 @@ LIB_DIR="$SCRIPT_DIR/lib"
 PLATFORMS_DIR="$SCRIPT_DIR/platforms"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# shellcheck source=lib/common.sh disable=SC1091
 source "$LIB_DIR/common.sh"
-# shellcheck source=lib/version-check.sh disable=SC1091
 source "$LIB_DIR/version-check.sh"
-# shellcheck source=lib/config.sh disable=SC1091
 if [[ -f "$ROOT_DIR/lib/config.sh" ]]; then
 	source "$ROOT_DIR/lib/config.sh"
 fi
@@ -19,10 +16,8 @@ fi
 OS="$(detect_os)"
 
 if [[ "$OS" == "linux" ]]; then
-	# shellcheck source=platforms/linux.sh disable=SC1091
 	source "$PLATFORMS_DIR/linux.sh"
 elif [[ "$OS" == "macos" ]]; then
-	# shellcheck source=platforms/macos.sh disable=SC1091
 	source "$PLATFORMS_DIR/macos.sh"
 fi
 
@@ -452,10 +447,6 @@ install_linters_formatters() {
 
 	if [[ "$CATEGORIES" == "full" ]] && cmd_exists npm; then
 		install_npm_global "svelte-check" "svelte-check" ""
-	fi
-
-	if [[ "$CATEGORIES" == "full" ]] && cmd_exists npm; then
-		install_npm_global "repomix" "repomix" ""
 	fi
 
 	if cmd_exists npm; then
@@ -918,12 +909,6 @@ install_mcp_servers() {
 
 	install_npm_package_checked "tree-sitter-cli" "tree-sitter-cli" "tree-sitter-cli" "Treesitter parser compiler"
 
-	install_npm_package_checked "@upstash/context7-mcp" "context7 MCP server" "context7-mcp" "documentation lookup"
-
-	install_npm_package_checked "@playwright/mcp" "playwright MCP server" "playwright-mcp" "browser automation"
-
-	track_skipped "repomix" "repository packer - uses npx -y repomix --mcp"
-
 	log_success "MCP server installation complete"
 	return 0
 }
@@ -1115,74 +1100,6 @@ install_development_tools() {
 	if [[ "$OS" == "linux" ]] && [[ "$CATEGORIES" == "full" ]]; then
 		log_info "ComfyUI Desktop on Linux requires manual installation"
 		log_info "See: https://docs.comfy.org/getting_started/installing_comfyui/linux"
-	fi
-
-	if [[ -d "$NPM_CONFIG_PREFIX" ]]; then
-		npm_bin="$NPM_CONFIG_PREFIX/bin"
-	else
-		npm_bin="$HOME/.npm-global/bin"
-	fi
-	if [[ -n "$APPDATA" ]]; then
-		npm_bin_alt="$APPDATA/npm"
-	fi
-
-	for shim_loc in "$npm_bin" "$npm_bin_alt"; do
-		[[ -d "$shim_loc" ]] || continue
-		for shim in "$shim_loc"/opencode "$shim_loc"/opencode.cmd; do
-			if [[ -f "$shim" ]]; then
-				log_info "Removing old npm shim: $(basename "$shim")"
-				rm -f "$shim" 2>/dev/null || true
-			fi
-		done
-	done
-
-	needs_opencode_install=false
-	opencode_bin="$HOME/.opencode/bin"
-	opencode_exe="$opencode_bin/opencode"
-
-	if [[ ! -f "$opencode_exe" ]]; then
-		needs_opencode_install=true
-	else
-		if current_version=$("$opencode_exe" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); then
-			latest_version=$(npm view opencode-ai version 2>/dev/null)
-			if [[ -n "$latest_version" ]]; then
-				if [[ "$current_version" == "$latest_version" ]]; then
-					log_info "OpenCode AI CLI already at latest version ($current_version)"
-					ensure_path "$HOME/.opencode/bin"
-					track_skipped "opencode" "AI CLI"
-					needs_opencode_install=false
-				else
-					log_info "OpenCode AI CLI update available: $current_version -> $latest_version"
-					needs_opencode_install=true
-				fi
-			else
-				needs_opencode_install=true
-			fi
-		else
-			needs_opencode_install=true
-		fi
-	fi
-
-	if [[ "$needs_opencode_install" == "true" ]]; then
-		log_step "Installing OpenCode AI CLI..."
-		if [[ "$DRY_RUN" == "true" ]]; then
-			log_info "[DRY-RUN] Would install OpenCode AI CLI"
-		else
-			if run_cmd "curl -fsSL https://opencode.ai/install | bash"; then
-				ensure_path "$HOME/.opencode/bin"
-				fix_path_issues
-				if cmd_exists opencode; then
-					log_success "OpenCode AI CLI installed"
-					track_installed "opencode" "AI CLI"
-				else
-					log_warning "OpenCode AI CLI installed but not in PATH yet"
-					track_installed "opencode" "AI CLI - PATH update pending"
-				fi
-			else
-				log_error "Failed to install OpenCode AI CLI"
-				track_failed "opencode" "AI CLI"
-			fi
-		fi
 	fi
 
 	log_success "Development tools installation complete"

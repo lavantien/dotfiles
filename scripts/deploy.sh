@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
-# Universal Deploy Script - Works on Linux and macOS
-# Auto-detects platform and deploys appropriate configurations
-# Handles various edge cases: XDG dirs, OneDrive sync, multiple shells
 
 set -e
 
-# Colors
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
-# Detect OS
 detect_os() {
 	case "$(uname -s)" in
 	Linux*) echo "linux" ;;
@@ -26,18 +21,8 @@ OS=$(detect_os)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Support XDG_CONFIG_HOME
 XDG_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-# ============================================================================
-# GIT CONFIG MERGE - Preserves user identity
-# ============================================================================
-
-# Rewrite legacy absolute gh credential helper paths (linuxbrew installs,
-# gh.exe on Windows, quoted forms included) to the PATH-resolved form. Git
-# runs credential helpers through sh, so !gh auth git-credential finds gh
-# wherever it is installed. Indentation is preserved and already canonical
-# files are left byte-identical.
 normalize_gh_helpers() {
 	local file="$1" tmp="$1.dotfiles-norm"
 	awk '
@@ -60,11 +45,6 @@ normalize_gh_helpers() {
 	fi
 }
 
-# Deep merge for git config files: the template is the source of truth for
-# every key it manages, live-only keys (signingkey, gpgsign, includes,
-# aliases, extra sections) survive in reopened sections at the end, and
-# user.name plus user.email are never template-managed so git
-# last-value-wins keeps the live identity even under placeholder templates.
 merge_gitconfig_files() {
 	local template="$1" live="$2"
 	awk '
@@ -84,8 +64,6 @@ merge_gitconfig_files() {
 			return tolower(line)
 		}
 		function flush_live(i) {
-			# Trailing blanks are block separators, not content; dropping
-			# them keeps repeated deploys from accumulating blank lines
 			while (n > 0 && buf[n] ~ /^[[:space:]]*$/) n--
 			if (n > 0) {
 				print ""
@@ -138,16 +116,12 @@ merge_gitconfig() {
 	local target="$2"
 	local temp_file="$target.dotfiles-new"
 
-	# If target doesn't exist, just copy
 	if [[ ! -f "$target" ]]; then
 		cp "$source" "$target"
 		echo -e "${CYAN}Created $target${NC}"
 		return 0
 	fi
 
-	# A live file git itself cannot parse is never merged through: keep it
-	# and keep a timestamped backup, and warn loudly so the user fixes it
-	# before identity data is lost
 	if ! git config --file "$target" --list >/dev/null 2>&1; then
 		local backup
 		backup="$target.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
@@ -163,23 +137,17 @@ merge_gitconfig() {
 		return 0
 	fi
 
-	# Fold any legacy absolute gh helper paths into the portable form
 	normalize_gh_helpers "$temp_file"
 
-	# Atomically replace the target
 	mv "$temp_file" "$target"
 	echo -e "${CYAN}Updated $target (template applied, live-only keys preserved)${NC}"
 }
 
-# ============================================================================
-# CONFIG MIGRATION (Self-correction for old config locations)
-# ============================================================================
 migrate_configs_to_xdg() {
 	echo -e "${GREEN}Checking for configs in old locations...${NC}"
 
 	local moved=0
 
-	# Migrate wezterm.lua from ~ to ~/.config/wezterm/
 	if [[ -f "$HOME/.wezterm.lua" ]] && [[ ! -f "$XDG_CONFIG/wezterm/wezterm.lua" ]]; then
 		mkdir -p "$XDG_CONFIG/wezterm"
 		mv "$HOME/.wezterm.lua" "$XDG_CONFIG/wezterm/wezterm.lua"
@@ -187,11 +155,8 @@ migrate_configs_to_xdg() {
 		moved=$((moved + 1))
 	fi
 
-	# Migrate git config from old location if XDG was set
 	if [[ -n "$XDG_CONFIG_HOME" ]] && [[ -f "$HOME/.gitconfig" ]]; then
-		# Keep the .gitconfig but also set up includes for XDG structure
 		if ! grep -q "include.*gitconfig" "$HOME/.gitconfig" 2>/dev/null; then
-			# Backup original
 			cp "$HOME/.gitconfig" "$HOME/.gitconfig.backup" 2>/dev/null || true
 		fi
 	fi
@@ -203,10 +168,6 @@ migrate_configs_to_xdg() {
 	fi
 }
 
-# ============================================================================
-# CLI
-# ============================================================================
-
 usage() {
 	echo "Usage: deploy.sh [--skip-config] [--verbose] [--backup] [-h|--help]"
 	echo "  --skip-config  Deploy scripts to ~/dev only, skip all config deployment"
@@ -215,7 +176,6 @@ usage() {
 	echo "  -h, --help     Show this help"
 }
 
-# Copy with optional verbose logging (mirrors Copy-File -Verbose in deploy.ps1)
 copy_file() {
 	local src="$1"
 	local dst="$2"
@@ -225,7 +185,6 @@ copy_file() {
 	cp "$src" "$dst"
 }
 
-# Pre-deploy backup when --backup is passed or backup_before_deploy is configured
 run_pre_deploy_backup() {
 	if [[ "$FORCE_BACKUP" != "true" && "$CONFIG_BACKUP_BEFORE_DEPLOY" != "true" ]]; then
 		return 0
@@ -239,7 +198,6 @@ run_pre_deploy_backup() {
 	bash "$backup_script" || echo -e "${YELLOW}Backup reported failure, continuing${NC}"
 }
 
-# Marker read by uninstall.sh; version comes from the CHANGELOG top entry
 write_deploy_marker() {
 	local version
 	version=$(awk -F'[][]' '/^## \[/{print $2; exit}' "$ROOT_DIR/CHANGELOG.md" 2>/dev/null)
@@ -250,10 +208,6 @@ write_deploy_marker() {
 	} >"$HOME/.dotfiles-installed"
 }
 
-# ============================================================================
-# COMMON DEPLOYMENT
-# ============================================================================
-# Scripts to ~/dev: always deployed, even with --skip-config
 deploy_scripts() {
 	echo -e "${GREEN}Deploying scripts to ~/dev...${NC}"
 
@@ -277,33 +231,26 @@ deploy_scripts() {
 deploy_configs() {
 	echo -e "${GREEN}Deploying common files...${NC}"
 
-	# Create directories
 	mkdir -p "$XDG_CONFIG"
 
-	# Copy bash aliases (works on all platforms)
 	copy_file "$ROOT_DIR/home/.bash_aliases" "$HOME/"
 
-	# Merge git config (preserves user.name and user.email)
 	merge_gitconfig "$ROOT_DIR/home/.gitconfig" "$HOME/.gitconfig"
 
-	# Copy Neovim config (from .config/nvim/ to match repo structure)
 	if [ -f "$ROOT_DIR/.config/nvim/init.lua" ]; then
 		mkdir -p "$XDG_CONFIG/nvim"
 		copy_file "$ROOT_DIR/.config/nvim/init.lua" "$XDG_CONFIG/nvim/"
 	fi
 
-	# Copy Neovim plugin lockfile so vim.pack resolves pinned revisions
 	if [ -f "$ROOT_DIR/.config/nvim/nvim-pack-lock.json" ]; then
 		copy_file "$ROOT_DIR/.config/nvim/nvim-pack-lock.json" "$XDG_CONFIG/nvim/"
 	fi
 
-	# Copy Wezterm config (from .config/wezterm/ to match repo structure)
 	if [ -f "$ROOT_DIR/.config/wezterm/wezterm.lua" ]; then
 		mkdir -p "$XDG_CONFIG/wezterm"
 		copy_file "$ROOT_DIR/.config/wezterm/wezterm.lua" "$XDG_CONFIG/wezterm/"
 	fi
 
-	# Copy WezTerm background assets
 	if [ -d "$ROOT_DIR/assets" ]; then
 		mkdir -p "$HOME/assets"
 		cp "$ROOT_DIR/assets"/* "$HOME/assets/" 2>/dev/null || true
@@ -313,26 +260,19 @@ deploy_configs() {
 	echo -e "${GREEN}Common files deployed.${NC}"
 }
 
-# ============================================================================
-# GIT HOOKS
-# ============================================================================
 deploy_git_hooks() {
 	echo -e "${GREEN}Deploying git hooks...${NC}"
 
 	local hooks_dir="$XDG_CONFIG/git/hooks"
 	mkdir -p "$hooks_dir"
 
-	# Copy hooks from .config/git/hooks/ (matches repo structure)
 	cp "$ROOT_DIR/.config/git/hooks/pre-commit" "$hooks_dir/" 2>/dev/null || true
 	cp "$ROOT_DIR/.config/git/hooks/commit-msg" "$hooks_dir/" 2>/dev/null || true
 	chmod +x "$hooks_dir/pre-commit" 2>/dev/null || true
 	chmod +x "$hooks_dir/commit-msg" 2>/dev/null || true
 
-	# Retired .ps1 twins linger in deployed dirs and init.templatedir keeps
-	# copying them into new repos; prune so only the bash pair remains
 	rm -f "$hooks_dir/pre-commit.ps1" "$hooks_dir/commit-msg.ps1"
 
-	# Configure git to use the hooks
 	git config --global init.templatedir "$hooks_dir"
 	git config --global core.hooksPath "$hooks_dir"
 
@@ -340,9 +280,6 @@ deploy_git_hooks() {
 	echo -e "${BLUE}Neovim editor preference: ${CONFIG_EDITOR:-nvim}${NC}"
 }
 
-# ============================================================================
-# UPDATE GIT CONFIG FOR PLATFORM-SPECIFIC FIXES
-# ============================================================================
 update_git_config() {
 	echo -e "${GREEN}Checking .gitconfig for platform-specific fixes...${NC}"
 
@@ -351,23 +288,15 @@ update_git_config() {
 		return
 	fi
 
-	# The template ships an intentional empty helper = reset (gh-only
-	# credentials for github.com and gist.github.com), so empty helper lines
-	# must survive: only legacy absolute gh paths are folded here.
 	normalize_gh_helpers "$gitconfig"
 
 	echo -e "${GREEN}  .gitconfig checked${NC}"
 }
 
-# ============================================================================
-# BOOKS CORPUS
-# ============================================================================
 resume_corpus_present() {
 	[[ -d "$HOME/dev/github/resume/books" ]]
 }
 
-# Deploy CLAUDE.md with the corpus root sentence spliced between the markers
-# for this machine; everything else in the file stays byte-identical
 deploy_claude_md() {
 	local src="$1" dst="$2"
 	local begin='<!-- BEGIN books corpus root -->'
@@ -408,8 +337,6 @@ deploy_claude_md() {
 	mv "$tmp" "$dst"
 }
 
-# Mirror the shipped typst corpus into ~/.claude/books when the private
-# corpus is absent; the shipped corpus is curated, so it mirrors as is
 deploy_claude_books() {
 	local src_root="$ROOT_DIR/.claude/books" dst_root="$HOME/.claude/books"
 	local volumes=() copied=0 deleted=0
@@ -438,14 +365,12 @@ deploy_claude_books() {
 		out="$dst_root/$rel"
 		mkdir -p "$(dirname "$out")"
 		if [[ ! -f "$out" ]] || ! cmp -s "$f" "$out"; then
-			# mv over a read-only target needs directory write only, cp needs more
 			cp "$f" "$out.dotfiles-new"
 			mv -f "$out.dotfiles-new" "$out"
 			copied=$((copied + 1))
 		fi
 	done < <(find "$src_root" -type f -print0)
 
-	# Stale target files outside the shipped corpus go away, empty dirs too
 	if [[ -d "$dst_root" ]]; then
 		while IFS= read -r -d '' f; do
 			rel="${f#"$dst_root"/}"
@@ -460,124 +385,57 @@ deploy_claude_books() {
 	echo -e "${CYAN}books deploy: ${#volumes[@]} volumes, $copied files copied, $deleted files deleted${NC}"
 }
 
-# ============================================================================
-# CLAUDE CODE HOOKS
-# ============================================================================
 deploy_claude_hooks() {
 	echo -e "${GREEN}Deploying Claude Code hooks...${NC}"
 
 	mkdir -p "$HOME/.claude"
 
-	# Refresh the repo books front from the private corpus; failure is non-fatal
 	if ! bash "$SCRIPT_DIR/sync-book.sh"; then
 		echo -e "${YELLOW}sync-book.sh failed, continuing${NC}"
 	fi
 
-	# Regenerate the books index from the refreshed front; failure is non-fatal
 	if ! bash "$SCRIPT_DIR/books-index.sh"; then
 		echo -e "${YELLOW}books-index.sh failed, continuing${NC}"
 	fi
 
-	# CLAUDE.md carries a corpus root spliced for this machine between markers
-	# Repo structure: .claude/CLAUDE.md (matches deployment location)
 	if [ -f "$ROOT_DIR/.claude/CLAUDE.md" ]; then
 		deploy_claude_md "$ROOT_DIR/.claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 		echo -e "${GREEN}CLAUDE.md deployed to: $HOME/.claude/${NC}"
 	fi
 
-	# Copy the generated books corpus index referenced by CLAUDE.md principle 13
 	if [ -f "$ROOT_DIR/.claude/BOOKS.md" ]; then
 		copy_file "$ROOT_DIR/.claude/BOOKS.md" "$HOME/.claude/"
 		echo -e "${GREEN}BOOKS.md deployed to: $HOME/.claude/${NC}"
 	fi
 
-	# Deploy the Claude Code keybindings (minus backgrounds a foreground task)
 	if [ -f "$ROOT_DIR/.claude/keybindings.json" ]; then
 		copy_file "$ROOT_DIR/.claude/keybindings.json" "$HOME/.claude/"
 	fi
 
-	# Deploy quality check script
 	if [ -f "$ROOT_DIR/.claude/quality-check.sh" ]; then
 		copy_file "$ROOT_DIR/.claude/quality-check.sh" "$HOME/.claude/"
 		chmod +x "$HOME/.claude/quality-check.sh"
 	fi
 
-	# Deploy Claude Code statusline script
 	if [ -f "$ROOT_DIR/.claude/statusline.sh" ]; then
 		copy_file "$ROOT_DIR/.claude/statusline.sh" "$HOME/.claude/"
 		chmod +x "$HOME/.claude/statusline.sh"
 	fi
 
-	# Deploy PowerShell quality check (cross-platform payload, used from Windows)
 	if [ -f "$ROOT_DIR/.claude/quality-check.ps1" ]; then
 		copy_file "$ROOT_DIR/.claude/quality-check.ps1" "$HOME/.claude/"
 	fi
 
 	deploy_claude_books
 
-	# Merge settings template into ~/.claude/settings.json (template values
-	# win for shared keys, live-only keys and ANTHROPIC_AUTH_TOKEN survive,
-	# retired keys are deleted)
 	inject_claude_settings
 
 	echo -e "${GREEN}Claude Code config deployed${NC}"
 }
 
-# ============================================================================
-# MCP CONFIGS (Model Context Protocol for OpenCode and Claude Code)
-# ============================================================================
-deploy_mcp_configs() {
-	echo -e "${GREEN}Deploying MCP configs...${NC}"
-
-	# -------------------------------------------------------------------------
-	# OpenCode Configuration (platform-specific)
-	# -------------------------------------------------------------------------
-	local opencode_config_dir="$XDG_CONFIG/opencode"
-	local opencode_config="$opencode_config_dir/opencode.json"
-
-	# Use platform-specific template
-	local platform_template=""
-	case $OS in
-	linux)
-		platform_template="$ROOT_DIR/.config/opencode/opencode.linux.json"
-		;;
-	macos)
-		platform_template="$ROOT_DIR/.config/opencode/opencode.macos.json"
-		;;
-	windows)
-		platform_template="$ROOT_DIR/.config/opencode/opencode.windows.json"
-		;;
-	*)
-		# Fallback to generic if no platform match
-		platform_template="$ROOT_DIR/.config/opencode/opencode.windows.json"
-		;;
-	esac
-
-	if [[ -f "$platform_template" ]]; then
-		mkdir -p "$opencode_config_dir"
-
-		if [[ ! -f "$opencode_config" ]]; then
-			# Config doesn't exist, create from platform-specific template
-			cp "$platform_template" "$opencode_config"
-			echo -e "${GREEN}OpenCode config created: $opencode_config (using $OS template)${NC}"
-		else
-			# Config exists - deep merge template MCPs into it
-			merge_opencode_config "$opencode_config" "$platform_template"
-		fi
-	else
-		echo -e "${YELLOW}OpenCode template not found at $platform_template${NC}"
-	fi
-
-	echo -e "${GREEN}MCP configs deployment complete${NC}"
-}
-
-# ============================================================================
-# PLATFORM-SPECIFIC
-# ============================================================================
 deploy_linux() {
 	echo -e "${GREEN}Deploying Linux-specific configs...${NC}"
 
-	# Copy zshrc
 	if [ -f "$ROOT_DIR/home/.zshrc" ]; then
 		cp "$ROOT_DIR/home/.zshrc" "$HOME/"
 	fi
@@ -588,7 +446,6 @@ deploy_linux() {
 deploy_macos() {
 	echo -e "${GREEN}Deploying macOS-specific configs...${NC}"
 
-	# Copy zshrc (macOS default shell)
 	if [ -f "$ROOT_DIR/home/.zshrc" ]; then
 		cp "$ROOT_DIR/home/.zshrc" "$HOME/"
 	fi
@@ -596,17 +453,12 @@ deploy_macos() {
 	deploy_git_hooks
 }
 
-# ============================================================================
-# MAIN
-# ============================================================================
-
 print_final_message() {
 	echo -e "${GREEN}=== Deployment Complete ===${NC}"
 	echo -e "${YELLOW}Restart your shell (or source your rc file) to apply changes${NC}"
 }
 
 main() {
-	# On Windows, direct users to the PowerShell deploy script
 	if [[ "$OS" == "windows" ]]; then
 		echo -e "${YELLOW}Detected Windows environment${NC}"
 		echo -e "${CYAN}Please run: pwsh -File deploy.ps1${NC}"
@@ -614,27 +466,20 @@ main() {
 		return 0
 	fi
 
-	# Source config library if available
-	# shellcheck source=/dev/null
 	if [[ -f "$ROOT_DIR/lib/config.sh" ]]; then
 		source "$ROOT_DIR/lib/config.sh"
 	fi
 
-	# Source JSON merge helpers (Claude settings injection, OpenCode MCP merge)
-	# shellcheck source=/dev/null
 	if [[ -f "$ROOT_DIR/lib/json-merge.sh" ]]; then
 		source "$ROOT_DIR/lib/json-merge.sh"
 	fi
 
-	# Load user config
 	CONFIG_FILE="$HOME/.dotfiles.config.yaml"
 	load_dotfiles_config "$CONFIG_FILE"
 
-	# Get config values (with defaults)
 	CONFIG_EDITOR=$(get_config "editor" "nvim")
 	CONFIG_BACKUP_BEFORE_DEPLOY=$(get_config "backup_before_deploy" "false")
 
-	# Show config status
 	if [[ -f "$CONFIG_FILE" ]]; then
 		echo -e "${GREEN}Using config: $CONFIG_FILE${NC}"
 	else
@@ -645,7 +490,6 @@ main() {
 	echo -e "${BLUE}Script directory: $SCRIPT_DIR${NC}"
 	echo -e "${BLUE}Config directory: $XDG_CONFIG${NC}"
 
-	# CLI flags
 	SKIP_CONFIG=false
 	VERBOSE_MODE=false
 	FORCE_BACKUP=false
@@ -664,10 +508,8 @@ main() {
 		esac
 	done
 
-	# Backup before any mutation when requested
 	run_pre_deploy_backup
 
-	# Ensure .config directory exists before deploying anything
 	mkdir -p "$XDG_CONFIG"
 
 	deploy_scripts
@@ -675,12 +517,10 @@ main() {
 	if [[ "$SKIP_CONFIG" == "true" ]]; then
 		echo -e "${YELLOW}Skipping config deployment (--skip-config)${NC}"
 	else
-		# Migrate configs from old locations to XDG structure
 		migrate_configs_to_xdg
 
 		deploy_configs
 		deploy_claude_hooks
-		deploy_mcp_configs
 
 		case $OS in
 		linux)
@@ -695,10 +535,8 @@ main() {
 			;;
 		esac
 
-		# Apply platform-specific .gitconfig fixes
 		update_git_config
 
-		# Remove cmd.exe LSP wrappers carried over from a Windows machine
 		strip_windows_lsp_wrappers
 	fi
 
@@ -707,7 +545,6 @@ main() {
 	print_final_message
 }
 
-# Sourced runs (bats) define the functions only; direct runs deploy.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	main "$@"
 fi
