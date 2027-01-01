@@ -116,7 +116,7 @@ up  # Runs update-all
 | `home/`       | Home-level configs: .bash_aliases, .zshrc, .gitconfig, Microsoft.PowerShell_profile.ps1, .dotfiles.config.yaml.example                                                     |
 | `lib/`        | Shared script libraries: config parsing and JSON merge                                                                                                                     |
 | `playground/` | Scratch space for one-off programs, committed with the work unless it holds secrets                                                                                        |
-| `pipelines/`  | Python command pipelines run through uv: notebooks, the film list, documents, workbooks, slides, pictures, the guard and the cache clean                                   |
+| `pipelines/`  | Python command pipelines run through uv: notebooks, the film list, documents, workbooks, slides, pictures, pdf files, the guard and the cache clean                        |
 | `scripts/`    | Every maintenance script: allow, deploy, update, update-all, git-update-repos, sync-book, books-index, diagrams, healthcheck, backup, restore, uninstall, cleanup one-offs |
 
 The root also carries README.md, CHANGELOG.md, DOCKER_K8S.md, LICENSE, the Makefile, the lint configs selene.toml, typos.toml, and vim.yml, git-clone-all.sh, a vendored gh utility kept at the root, and torrent_films.md, the film list that `films.render` writes.
@@ -205,7 +205,7 @@ If git hooks are not running, set `git config --global core.hooksPath ~/.config/
 
 ## Pipelines
 
-`pipelines/` is a Python 3.14 package of command line pipelines. A command runs through uv as `uv run --project pipelines python -m pipelines <command>`, and the first run creates `pipelines/.venv/` with the dependencies. The name of a command names its pipeline and often its step, as in `films.score`, and `pictures` takes its step as a positional subcommand, as in `pictures chart`. Every command prints an entry line and an exit line with its exit code, and a failed step prints a line that names its cause.
+`pipelines/` is a Python 3.14 package of command line pipelines. A command runs through uv as `uv run --project pipelines python -m pipelines <command>`, and the first run creates `pipelines/.venv/` with the dependencies. The name of a command names its pipeline and often its step, as in `films.score`, and `pdf` and `pictures` take their step as a positional subcommand, as in `pictures chart`. Every command prints an entry line and an exit line with its exit code, and a failed step prints a line that names its cause.
 
 | Command            | Input                                                                                            | Output                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -227,6 +227,9 @@ If git hooks are not running, set `git config --global core.hooksPath ~/.config/
 | `pictures fit`     | a picture and a box of pixels                                                                    | the same picture scaled down into the box                                       |
 | `pictures extract` | a `.pptx` deck and slide numbers                                                                 | 1 file per embedded picture of the given slides                                 |
 | `pictures diagram` | a PlantUML source file                                                                           | a png file                                                                      |
+| `pdf export`       | a `.docx` file                                                                                   | a `.pdf` file                                                                   |
+| `pdf handout`      | markdown files                                                                                   | 1 handout `.pdf` file per markdown file                                         |
+| `pdf notebook`     | an `.ipynb` file                                                                                 | a `.pdf` file                                                                   |
 
 `clean` takes `--cache-root` with another parent folder of the cache. `guard` takes `--progress-dir` with the folder of the progress logs and `--active` with the log file names to watch.
 
@@ -241,6 +244,8 @@ The workbook pipeline turns csv or tsv files into 1 workbook with 1 sheet per fi
 `slides` turns a slide plan into a `.pptx` deck with black slides in the Inter font. The plan is a Python file that holds `slides`, a list with 1 dict per slide. A slide holds `kind`, `title` and the content of its kind: `title`, `section`, `bullets`, `columns`, `table` and `picture`. The plan is checked before the first slide is built, a bad slide exits 2 and names the slide, and a missing picture exits 1 and names the path.
 
 `pictures chart` draws the bar and line charts of a plan module into 1 png file, with 1 panel per chart. A chart holds `kind`, `title`, `labels`, `series` and an optional `ylabel`, and a series holds `name` and `values`. `pictures fit` scales a picture down until it fits inside the box of `--width` and an optional `--height`, keeps its ratio and never scales up. `pictures extract` writes the embedded pictures of the slides that `--slide` names into `--out-dir`, 1 file per picture, named after the deck, the slide and the position of the picture on the slide. `pictures diagram` renders a PlantUML source into a png file with the `plantuml` binary, and a missing binary stops the command with a line that names it.
+
+`pdf` has 3 subcommands, and each needs Word. `pdf export` turns a `.docx` file into a pdf file through Word, which opens the file read only. `pdf handout` turns markdown files into handout pdf files through pandoc and Word, on A4 pages with 20 mm side margins and 5 mm top and bottom margins, and the header row of a table stays with the next row. `pdf notebook` prints a Jupyter notebook into a pdf file through pandoc and typst: a markdown cell as text, a code cell as a code block, a text output under the code and a png output as a picture. The title is `--title` or the first heading of the notebook. A missing tool stops the command with a line that names it.
 
 The tests of the package run with `uv run --project pipelines python -B -m unittest discover -s tests -t .` from the repository root.
 
