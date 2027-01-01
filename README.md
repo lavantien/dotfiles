@@ -222,6 +222,7 @@ If git hooks are not running, set `git config --global core.hooksPath ~/.config/
 | `films.render` | the scores file | `torrent_films.md` |
 | `docx` | a paper folder with `cover.md`, `references.md` and the section files under `sections/` | a `.docx` file, a `.pdf` file and 1 png file per page |
 | `xlsx` | csv or tsv files | 1 workbook with 1 sheet per file |
+| `slides` | a slide plan, a Python file that holds `slides`, a list with 1 dict per slide | a `.pptx` deck |
 
 `clean` takes `--cache-root` with another parent folder of the cache. `guard` takes `--progress-dir` with the folder of the progress logs and `--active` with the log file names to watch.
 
@@ -232,6 +233,8 @@ The film pipeline keeps a catalog of science fiction and fantasy titles in `data
 The docs pipeline turns a paper folder into a Word document. The folder holds `cover.md` with a `key: value` line per cover line, `references.md` with a `- key: entry` line per reference, and the section files under `sections/` in file name order. A section file holds headings of 1 to 3 marks, paragraphs with `"..."` for italic text and `**...**` for bold text, `[@key]` for a citation, `\newpage` before a heading that starts a new page, and `\figure{file|caption}`, `\table{file|caption}` and `\code{file|function|caption}` for a picture, a csv or tsv table and a function of a Python file. The command writes the document into the paper folder under the folder name, then updates the fields and the table of contents in Word and exports the pdf. `--out` names the document file, `--no-word` stops after the document file, and `--pages-dir` names a folder that receives 1 png per page. The Word step needs pwsh and Word, and a missing one stops the command with a line that names it.
 
 The workbook pipeline turns csv or tsv files into 1 workbook with 1 sheet per file. A sheet carries the name of its file, a bold header row with a fill color, a frozen header row and a column width that fits the longest cell. A cell that holds an integer or a decimal becomes a number. `--out` names the workbook file, `tables.xlsx` beside the first file by default.
+
+`slides` turns a slide plan into a `.pptx` deck with black slides in the Inter font. The plan is a Python file that holds `slides`, a list with 1 dict per slide. A slide holds `kind`, `title` and the content of its kind: `title`, `section`, `bullets`, `columns`, `table` and `picture`. The plan is checked before the first slide is built, a bad slide exits 2 and names the slide, and a missing picture exits 1 and names the path.
 
 The tests of the package run with `uv run --project pipelines python -B -m unittest discover -s tests -t .` from the repository root.
 

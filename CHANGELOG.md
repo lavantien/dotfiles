@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file, newest first. O
 
 ## [Unreleased]
 
-The `docx` pipeline turns a paper folder into a Word document with a cover, a table of contents, numbered citations, a reference list, figures, tables and code listings, and the `xlsx` pipeline turns csv and tsv files into a workbook with 1 sheet per file.
+The `docx` pipeline turns a paper folder into a Word document with a cover, a table of contents, numbered citations, a reference list, figures, tables and code listings, the `xlsx` pipeline turns csv and tsv files into a workbook with 1 sheet per file, and the `slides` pipeline builds a 16:9 deck from a slide plan.
 
 The film pipeline counts a Wikidata date value that is null or a number as a missing date, drops an empty title before it asks Wikidata, and `torrent_films.md` ends with a second table that lists the titles without a score and the data each one misses.
 
