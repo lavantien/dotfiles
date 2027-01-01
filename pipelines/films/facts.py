@@ -134,7 +134,8 @@ def follow(title: str, aliases: dict[str, str]) -> str:
 
 def request_entities(titles: list[str], fetch: Fetch) -> tuple[dict[str, dict], int]:
     found: dict[str, dict] = {}
-    grouped = batches(list(dict.fromkeys(titles)), config.WIKIDATA_VALUES_PER_REQUEST)
+    wanted = [title for title in dict.fromkeys(titles) if title]
+    grouped = batches(wanted, config.WIKIDATA_VALUES_PER_REQUEST)
     for batch in grouped:
         data = answer(entities_url(batch), fetch)
         moves = [step for key in (config.KEY_NORMALIZED, config.KEY_REDIRECTS) for step in data.get(key) or []]
@@ -236,11 +237,16 @@ def item_ids(entity: dict, prop: str) -> list[str]:
     return [qid for qid in found if isinstance(qid, str) and qid]
 
 
+def time_text(value: object) -> str:
+    time = value.get(config.KEY_TIME, "") if isinstance(value, dict) else ""
+    return time if isinstance(time, str) else ""
+
+
 def dates(entity: dict) -> tuple[list[str], int]:
     found: list[str] = []
     dropped = 0
     for value in values(entity, config.PROP_RELEASE):
-        time = value.get(config.KEY_TIME, "") if isinstance(value, dict) else ""
+        time = time_text(value)
         where = f"qid={entity.get(config.KEY_ID, '')} value={time}"
         match = re.fullmatch(config.WIKIDATA_TIME_PATTERN, time)
         if match is None:
@@ -275,9 +281,7 @@ def joined_labels(ids: list[str], labels: dict[str, str]) -> str:
 def release_years(entity: dict) -> set[int]:
     found = set()
     for value in values(entity, config.PROP_RELEASE):
-        match = re.fullmatch(
-            config.WIKIDATA_TIME_PATTERN, value.get(config.KEY_TIME, "") if isinstance(value, dict) else ""
-        )
+        match = re.fullmatch(config.WIKIDATA_TIME_PATTERN, time_text(value))
         if match is not None:
             found.add(int(match.group(1)))
     return found

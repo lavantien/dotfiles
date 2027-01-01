@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from pipelines import config, trace
+from pipelines.config.films import COLUMN_GAPS, COMMA, COMMA_SPACE
 from pipelines.config.render import (
     ALIGNMENT_CELL,
     AUDIENCE_TEXT,
@@ -15,6 +16,7 @@ from pipelines.config.render import (
     DOCUMENT_FILE,
     ESCAPED_PIPE,
     FEW_MARK,
+    GAP_TEXT,
     HEADING,
     HELP_OUT,
     HELP_SCORES,
@@ -34,6 +36,7 @@ from pipelines.config.render import (
     SEASON_PREFIX,
     SEASON_SEPARATOR,
     SPACE,
+    UNSCORED_COLUMNS,
     USAGE,
 )
 from pipelines.config.score import (
@@ -99,15 +102,21 @@ def critics_text(row: Mapping[str, str]) -> str:
     return percent(row.get(RT_CRITICS, EMPTY))
 
 
-def table_row(index: int, row: Mapping[str, str]) -> str:
+def shared_cells(index: int, row: Mapping[str, str]) -> tuple[str, ...]:
     group = row.get(GROUP, EMPTY).strip()
-    rating = number(row.get(IMDB_RATING, EMPTY))
-    cells = (
+    return (
         str(index),
         text_cell(row.get(TITLE, EMPTY)) + season_suffix(row.get(SEASON, EMPTY)),
         text_cell(KIND_LABELS.get(group, group)),
         text_cell(row.get(RELEASED, EMPTY)),
         text_cell(row.get(OUTLET, EMPTY)),
+    )
+
+
+def table_row(index: int, row: Mapping[str, str]) -> str:
+    rating = number(row.get(IMDB_RATING, EMPTY))
+    cells = (
+        *shared_cells(index, row),
         EMPTY if rating is None else f"{rating:.{RATING_DECIMALS}f}",
         votes_text(row),
         critics_text(row),
@@ -115,6 +124,21 @@ def table_row(index: int, row: Mapping[str, str]) -> str:
         row.get(TORRENT_SCORE, EMPTY),
     )
     return ROW_START + CELL_SEPARATOR.join(cells) + ROW_END
+
+
+def missing_text(row: Mapping[str, str]) -> str:
+    codes = row.get(COLUMN_GAPS, EMPTY).split(COMMA)
+    return COMMA_SPACE.join(GAP_TEXT.get(code, code) for code in codes if code)
+
+
+def unscored_row(index: int, row: Mapping[str, str]) -> str:
+    cells = (*shared_cells(index, row), text_cell(missing_text(row)))
+    return ROW_START + CELL_SEPARATOR.join(cells) + ROW_END
+
+
+def table_head(columns: Sequence[str]) -> list[str]:
+    alignment = PIPE + PIPE.join([ALIGNMENT_CELL] * len(columns)) + PIPE
+    return [ROW_START + CELL_SEPARATOR.join(columns) + ROW_END, alignment]
 
 
 def verdict_counts(rows: Sequence[Mapping[str, str]]) -> Counter[str]:
@@ -127,6 +151,7 @@ def counts_text(counts: Counter[str]) -> str:
 
 def document(rows: Sequence[Mapping[str, str]], today: datetime.date) -> str:
     listed = [row for row in rows if row.get(VERDICT, EMPTY) in LISTED_VERDICTS]
+    unscored = [row for row in rows if row.get(VERDICT, EMPTY) == UNSCORED]
     counts = verdict_counts(rows)
     lines = [
         HEADING,
@@ -137,10 +162,13 @@ def document(rows: Sequence[Mapping[str, str]], today: datetime.date) -> str:
         EMPTY,
         counts_text(counts),
         EMPTY,
-        ROW_START + CELL_SEPARATOR.join(COLUMNS) + ROW_END,
-        PIPE + PIPE.join([ALIGNMENT_CELL] * len(COLUMNS)) + PIPE,
+        *table_head(COLUMNS),
     ]
     lines.extend(table_row(index, row) for index, row in enumerate(listed, ONE))
+    if unscored:
+        lines.append(EMPTY)
+        lines.extend(table_head(UNSCORED_COLUMNS))
+        lines.extend(unscored_row(index, row) for index, row in enumerate(unscored, ONE))
     return LINE_END.join(lines) + LINE_END
 
 

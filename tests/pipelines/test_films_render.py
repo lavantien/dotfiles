@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pipelines.config import films as films_settings
 from pipelines.config import score as score_settings
 from pipelines.films import render, score
 from tests.pipelines.test_films_score import catalog_text, phases
@@ -29,6 +30,8 @@ SCORE_TEXT = (
 )
 TABLE_HEAD = "| N | Title | Kind | Released | On | IMDb | Votes | Critics | Audience | Score |"
 ALIGNMENT = "|---|---|---|---|---|---|---|---|---|---|"
+UNSCORED_HEAD = "| N | Title | Kind | Released | On | Missing |"
+UNSCORED_ALIGNMENT = "|---|---|---|---|---|---|"
 LISTED = (
     "| 1 | Masterpiece | Film | 2025-06-13 | Netflix | 8.4 | 250,000 | 92% | 88% | 8.23 |",
     "| 2 | Night Season S2 | Series | 2025-03-02 | HBO | 8.1 | 95,400 | 89% |  | 7.87 |",
@@ -36,7 +39,20 @@ LISTED = (
     "| 4 | Anime One | Anime film | 2025-11-21 | Netflix | 8.0 | 1,000 | 80% | 85% | 7.57 |",
     "| 5 | Toon | Animated film | 2026-07-10 | Peacock | 7.6 | 1,000,000 | 75% | 81% | 7.10 |",
 )
+UNSCORED_ROWS = (
+    "| 1 | No Score | Film | 2025-06-13 | Netflix | no IMDb rating, no critics score, no audience score |",
+)
 COUNTS = "4 of 6 scored titles pass. 1 titles have no score yet."
+GAP_WORDS = (
+    ("wiki", "no Wikipedia title"),
+    ("qid", "no Wikidata item"),
+    ("imdb_id", "no IMDb id"),
+    ("rt_id", "no Rotten Tomatoes id"),
+    ("imdb_rating", "no IMDb rating"),
+    ("rt_page", "no score from the Rotten Tomatoes page"),
+    ("rt_critics", "no critics score"),
+    ("rt_audience", "no audience score"),
+)
 FROM_SCORE = (
     "| 1 | Masterpiece | Film | 2025-06-13 | Netflix | 8.4 | 250,000 | 92% | 88% | 8.23 |",
     "| 2 | Night Season S2 | Series | 2025-03-02 | Netflix | 8.1 | 150,000 | 89% | 92% | 7.87 |",
@@ -60,6 +76,7 @@ def scored(
     basis: str = "critics",
     value: str = "8.23",
     verdict: str = "pass",
+    gaps: str = "",
 ) -> dict[str, str]:
     row = dict.fromkeys([*score_settings.INPUT_COLUMNS, *score_settings.SCORE_COLUMNS], "")
     row.update(
@@ -77,8 +94,13 @@ def scored(
         hours="2.00",
         torrent_score=value,
         verdict=verdict,
+        gaps=gaps,
     )
     return row
+
+
+def unscored(title: str, gaps: str) -> dict[str, str]:
+    return scored(title, rating="", critics="", audience="", value="", verdict="unscored", gaps=gaps)
 
 
 def fixture() -> list[dict[str, str]]:
@@ -112,7 +134,7 @@ def fixture() -> list[dict[str, str]]:
             value="7.04",
             verdict="low_votes",
         ),
-        scored("No Score", rating="", critics="", audience="", value="", verdict="unscored"),
+        unscored("No Score", "imdb_rating,rt_critics,rt_audience"),
         scored(
             "Anime One",
             group="anime_film",
@@ -147,20 +169,22 @@ def scores_text(rows: list[dict[str, str]]) -> str:
     return buffer.getvalue()
 
 
-def document_text(counts: str, rows: tuple[str, ...]) -> str:
+def document_text(counts: str, rows: tuple[str, ...], unscored: tuple[str, ...] = ()) -> str:
     lines = [HEADING, "", SCOPE, "", SCORE_TEXT, "", counts, "", TABLE_HEAD, ALIGNMENT, *rows]
+    if unscored:
+        lines += ["", UNSCORED_HEAD, UNSCORED_ALIGNMENT, *unscored]
     return "\n".join(lines) + "\n"
 
 
 class DocumentTests(unittest.TestCase):
-    def test_file_holds_the_4_text_lines_and_the_table(self):
-        self.assertEqual(render.document(fixture(), DATE), document_text(COUNTS, LISTED))
+    def test_file_holds_the_4_text_lines_and_the_2_tables(self):
+        self.assertEqual(render.document(fixture(), DATE), document_text(COUNTS, LISTED, UNSCORED_ROWS))
 
-    def test_fail_unscored_and_out_rows_stay_out_of_the_table(self):
+    def test_fail_and_out_rows_stay_out_of_both_tables(self):
         text = render.document(fixture(), DATE)
-        for title in ("Flop", "No Score", "Gone Out"):
+        for title in ("Flop", "Gone Out"):
             self.assertNotIn(title, text)
-        self.assertEqual(text.count("\n| "), len(LISTED) + 1)
+        self.assertEqual(text.count("\n| "), len(LISTED) + len(UNSCORED_ROWS) + 2)
 
     def test_counts_line_holds_a_different_count_per_verdict(self):
         rows = [scored(f"Pass {number}") for number in range(2)]
@@ -170,13 +194,54 @@ class DocumentTests(unittest.TestCase):
         rows += [scored(f"Out {number}", verdict="out", value="") for number in range(5)]
         text = render.document(rows, DATE)
         self.assertEqual(text.splitlines()[6], "2 of 6 scored titles pass. 4 titles have no score yet.")
-        self.assertEqual(text.count("\n| "), 4)
+        self.assertEqual(text.count("\n| "), 9)
 
     def test_an_empty_scores_file_keeps_the_table_head(self):
         self.assertEqual(
             render.document([], DATE),
             document_text("0 of 0 scored titles pass. 0 titles have no score yet.", ()),
         )
+
+    def test_the_document_ends_with_a_second_table_of_the_unscored_rows_in_file_order(self):
+        rows = [unscored("Missing B", "rt_page"), scored("Masterpiece"), unscored("Missing A", "qid")]
+        self.assertEqual(
+            render.document(rows, DATE).splitlines()[-6:],
+            [
+                LISTED[0],
+                "",
+                UNSCORED_HEAD,
+                UNSCORED_ALIGNMENT,
+                "| 1 | Missing B | Film | 2025-06-13 | Netflix | no score from the Rotten Tomatoes page |",
+                "| 2 | Missing A | Film | 2025-06-13 | Netflix | no Wikidata item |",
+            ],
+        )
+
+    def test_each_gap_code_prints_its_text_and_an_unknown_code_prints_itself(self):
+        words = dict(GAP_WORDS)
+        for code in films_settings.GAP_CODES:
+            with self.subTest(code=code):
+                self.assertEqual(
+                    render.document([unscored("No Score", code)], DATE).splitlines()[-1],
+                    f"| 1 | No Score | Film | 2025-06-13 | Netflix | {words[code]} |",
+                )
+        self.assertEqual(
+            render.document([unscored("No Score", "rt_page,zzz|q")], DATE).splitlines()[-1],
+            r"| 1 | No Score | Film | 2025-06-13 | Netflix | no score from the Rotten Tomatoes page, zzz\|q |",
+        )
+
+    def test_no_second_table_appears_when_no_row_is_unscored(self):
+        rows = [
+            scored("Gone Out", verdict="out", value=""),
+            scored("Masterpiece"),
+            scored("Flop", rating="5.0", votes="10000", critics="25", audience="40", value="3.54", verdict="fail"),
+        ]
+        counts = "1 of 2 scored titles pass. 0 titles have no score yet."
+        self.assertEqual(render.document(rows, DATE), document_text(counts, LISTED[:1]))
+
+    def test_an_out_row_stays_out_of_both_tables(self):
+        text = render.document([scored("Gone Out", verdict="out", value=""), unscored("No Score", "qid")], DATE)
+        self.assertNotIn("Gone Out", text)
+        self.assertEqual(text.splitlines()[-1], "| 1 | No Score | Film | 2025-06-13 | Netflix | no Wikidata item |")
 
     def test_the_date_comes_from_the_parameter(self):
         text = render.document(fixture(), datetime.date(2026, 12, 31))
@@ -239,7 +304,7 @@ class CommandTests(unittest.TestCase):
             code, output, target = self.run_command(folder, scores_text(fixture()), today=DATE)
             self.assertEqual(code, EXIT_OK)
             written = target.read_text(encoding="utf-8", newline="")
-        self.assertEqual(written, document_text(COUNTS, LISTED))
+        self.assertEqual(written, document_text(COUNTS, LISTED, UNSCORED_ROWS))
         self.assertEqual(
             phases(output),
             [
@@ -270,7 +335,10 @@ class CommandTests(unittest.TestCase):
                 code_render = render.main(["--scores", str(scores), "--out", str(document)], today=DATE)
                 self.assertEqual((code, code_render), (EXIT_OK, EXIT_OK))
                 written = document.read_text(encoding="utf-8", newline="")
-        self.assertEqual(written, document_text("5 of 8 scored titles pass. 1 titles have no score yet.", FROM_SCORE))
+        unscored = ("| 1 | No Scores | Film | 2025-06-13 | Netflix |  |",)
+        self.assertEqual(
+            written, document_text("5 of 8 scored titles pass. 1 titles have no score yet.", FROM_SCORE, unscored)
+        )
         self.assertEqual(
             phases(output.getvalue())[5:],
             [

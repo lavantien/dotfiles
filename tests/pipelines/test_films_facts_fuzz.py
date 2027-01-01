@@ -59,6 +59,7 @@ CELLS = (
 GROUPS = [group.value for group in config.Group] + ["", "movie"]
 PROPS = (config.PROP_INSTANCE, config.PROP_RELEASE, config.PROP_IMDB)
 SNAK_TYPES = (config.SNAK_VALUE, "somevalue", "novalue")
+BAD_TIMES = ({"time": None}, {"time": 5})
 HARMLESS = (
     None,
     1,
@@ -70,8 +71,8 @@ HARMLESS = (
     {"time": "2025"},
     {"time": "+" * 400},
     {"time": "-0050-01-01T00:00:00Z"},
+    *BAD_TIMES,
 )
-BAD_TIMES = ({"time": None}, {"time": 5})
 COUNTING = (
     {"id": "Q1"},
     {"time": "+2025-06-20T00:00:00Z"},
@@ -107,7 +108,7 @@ def answer(found: dict) -> bytes:
 
 
 def query(url: str) -> dict[str, list[str]]:
-    return urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)
 
 
 def subclassed(qid: str, parents: list[str]) -> dict:
@@ -216,8 +217,11 @@ class Api:
     def __call__(self, url: str) -> bytes:
         params = query(url)
         if TITLES in params:
+            asked = params[TITLES][0]
+            if not asked:
+                raise facts.ApiError(url, "param-missing", "", "")
             found = {}
-            for title in params[TITLES][0].split(config.PIPE):
+            for title in asked.split(config.PIPE):
                 if self.rng.random() < FOUND_CHANCE:
                     found[title] = entity(self.rng, title, SETTLED_IDS)
                     self.offered.add(title)
@@ -324,7 +328,7 @@ class ResolveFuzz(unittest.TestCase):
 
 
 class BrokenShapes(unittest.TestCase):
-    def test_a_time_that_is_null_or_a_number_raises_type_error(self):
+    def test_a_time_that_is_null_or_a_number_counts_as_a_missing_date(self):
         film = {config.COLUMN_GROUP: config.Group.FILM.value, config.COLUMN_RELEASED: "2025-06-20"}
         for value in BAD_TIMES:
             item = {
@@ -335,10 +339,18 @@ class BrokenShapes(unittest.TestCase):
                 },
             }
             with self.subTest(value=value):
-                with self.assertRaises(TypeError):
-                    facts.class_cause(item, film, facts.Classes())
-                with self.assertRaises(TypeError):
-                    facts.dates(item)
+                self.assertEqual(
+                    facts.class_cause(item, film, facts.Classes()),
+                    config.CAUSE_NO_YEAR.format(qid="Q1", first=2024, last=2026),
+                )
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(facts.dates(item), ([], 1))
+                self.assertEqual(
+                    out.getvalue(),
+                    "[films] skip name=release qid=Q1 value= cause=the date is not in the wikidata form"
+                    " +2025-07-11T00:00:00Z\n",
+                )
 
     def test_a_broken_api_shape_raises_attribute_error(self):
         cells = {config.COLUMN_GROUP: config.Group.FILM.value, config.COLUMN_RELEASED: "2025-06-20"}
@@ -346,6 +358,17 @@ class BrokenShapes(unittest.TestCase):
             with self.subTest(claims=claims):
                 with self.assertRaisesRegex(AttributeError, f"'{name}' object has no attribute 'get'"):
                     facts.class_cause({config.KEY_ID: "Q1", config.KEY_CLAIMS: claims}, cells, facts.Classes())
+
+    def test_a_batch_of_only_empty_titles_sends_no_request(self):
+        asked = []
+
+        def fetch(url: str) -> bytes:
+            asked.append(query(url)[TITLES][0])
+            return answer({})
+
+        self.assertEqual(facts.request_entities(["", ""], fetch), ({}, 0))
+        self.assertEqual(facts.request_entities(["", "Sun", ""], fetch), ({}, 1))
+        self.assertEqual(asked, ["Sun"])
 
 
 if __name__ == "__main__":

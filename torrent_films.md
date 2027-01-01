@@ -150,3 +150,66 @@ torrent_score = IMDb rating x (RT / 100) ^ 0.25, where RT is the Rotten Tomatoes
 | 140 | 28 Years Later | Film | 2025-06-20 | Sony | 6.6 | 235,479 | 88% | 63% | 6.39 |
 | 141 | The Long Walk | Film | 2025-09-12 | Lionsgate | 6.6 | 161,530 | 88% | 85% | 6.39 |
 | 142 | Avatar: Fire and Ash | Film | 2025-12-19 | 20th Century Studios | 7.1 | 226,140 | 65% | 89% | 6.38 |
+
+| N | Title | Kind | Released | On | Missing |
+|---|---|---|---|---|---|
+| 1 | The Day the Earth Blew Up: A Looney Tunes Movie | Animated film | 2025-03-14 | Ketchup / WB Animation | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 2 | PAW Patrol: The Dino Movie | Animated film | 2026-08-14 | Paramount / Nickelodeon | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 3 | Batman: Knightfall – Part 1: Knightfall | Animated film | 2026-08-25 | WB Animation | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 4 | Batman: Knightfall – Part 2: Knightquest | Animated film | 2026-12-15 | WB Animation | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 5 | Castlevania: Nocturne S2 | Animated series | 2025-01-16 | Netflix | no Rotten Tomatoes id, no critics score, no audience score |
+| 6 | Your Friendly Neighborhood Spider-Man S1 | Animated series | 2025-01-29 | Disney+ | no Rotten Tomatoes id, no critics score, no audience score |
+| 7 | Wolf King S1 | Animated series | 2025-03 | Netflix | no Rotten Tomatoes id, no critics score, no audience score |
+| 8 | Wolf King S2 | Animated series | 2025-09 | Netflix | no Rotten Tomatoes id, no critics score, no audience score |
+| 9 | Iyanu S1 | Animated series | 2025-04-05 | Cartoon Network / Max | no Rotten Tomatoes id, no critics score, no audience score |
+| 10 | Iyanu: The Age of Wonders | Animated film | 2025-08-30 | Cartoon Network / Max | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 11 | WondLa S2 | Animated series | 2025-04-25 | Apple TV | no Rotten Tomatoes id, no critics score, no audience score |
+| 12 | WondLa S3 | Animated series | 2025-11-26 | Apple TV | no Rotten Tomatoes id, no critics score, no audience score |
+| 13 | The Second Best Hospital in the Galaxy S2 | Animated series | 2025-05-27 | Prime Video | no critics score, no audience score |
+| 14 | Krapopolis S3 | Animated series | 2025-09 | Fox | no critics score, no audience score |
+| 15 | Tales of the Teenage Mutant Ninja Turtles S2 | Animated series | 2025-12-12 | Paramount+ | no critics score, no audience score |
+| 16 | The Elephant S1 | Animated series | 2025-12-19 | Adult Swim surreal fantasy special | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 17 | My Brother the Minotaur S1 | Animated series | 2026-04-24 | Apple TV | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 18 | Dragon Striker S1 | Animated series | 2026-06-09 | Disney XD / Disney+ | no Rotten Tomatoes id, no critics score, no audience score |
+| 19 | Futurama S14 | Animated series | 2026-08-03 | Hulu | no critics score, no audience score |
+| 20 | Get Jiro! S1 | Animated series | 2026-10-03 | Adult Swim / HBO Max | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 21 | Adventure Time: Side Quests S1 | Animated series | 2026-10 | CN / HBO Max / Disney+ / Hulu | no Rotten Tomatoes id, no critics score, no audience score |
+| 22 | Adventure Time: Side Quests S2 | Animated series | 2026-10 | CN / HBO Max / Disney+ / Hulu | no Rotten Tomatoes id, no critics score, no audience score |
+| 23 | Avatar: Seven Havens S1 | Animated series | 2026-10-09 | Paramount+ | no Rotten Tomatoes id, no critics score, no audience score |
+| 24 | Helluva Boss S3 | Animated series | 2026-10-14 | Prime Video | no Rotten Tomatoes id, no critics score, no audience score |
+| 25 | Bass X Machina S1 | Animated series | 2026-11-03 | Netflix | no Rotten Tomatoes id, no critics score, no audience score |
+| 26 | Ted: The Animated Series S1 | Animated series | 2026-12-17 | Peacock | no Rotten Tomatoes id, no critics score, no audience score |
+| 27 | Apocalypse Hotel S1 | Animated series | 2025-04 | CygamesPictures; 12 eps | no Rotten Tomatoes id, no critics score, no audience score |
+| 28 | Moonrise S1 | Animated series | 2025-04-10 | WIT Studio / Netflix; 18 eps | no Rotten Tomatoes id, no critics score, no audience score |
+| 29 | Takopi’s Original Sin S1 | Animated series | 2025-06-28 | Netflix / Crunchyroll; 6 eps | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 30 | Leviathan S1 | Animated series | 2025-07-10 | Studio Orange / Netflix | no Rotten Tomatoes id, no critics score, no audience score |
+| 31 | Dusk Beyond the End of the World S1 | Animated series | 2025 | P.A. Works | no Rotten Tomatoes id, no critics score, no audience score |
+| 32 | Star Wars: Visions Presents – The Ninth Jedi S1 | Animated series | 2026-08-05 | Production I.G / Disney+ & Hulu | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 33 | HYPNOSISMIC -Division Rap Battle- Interactive Movie | Anime film | 2025-02-21 | Theaters (GKIDS) | no Wikipedia title, no Wikidata item, no critics score, no audience score |
+| 34 | Mononoke the Movie: Chapter II - The Ashes of Rage | Anime film | 2025-03-14 | Netflix | no critics score, no audience score |
+| 35 | Lupin the IIIrd: The Movie - The Immortal Bloodline | Anime film | 2025-06-27 | Theaters (GKIDS) | no critics score, no audience score |
+| 36 | Dive in Wonderland | Anime film | 2025-08-29 | Theaters (Crunchyroll) | no critics score, no audience score |
+| 37 | Whoever Steals This Book | Anime film | 2025-12-26 | Theaters (Crunchyroll) | no Wikidata item, no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 38 | Assassination Classroom the Movie: Our Time | Anime film | 2026-03-20 | Crunchyroll | no Wikipedia title, no Wikidata item, no Rotten Tomatoes id, no critics score, no audience score |
+| 39 | The Irregular at Magic High School THE MOVIE -Yotsuba Succession Arc- | Anime film | 2026-05-08 | Theaters (Crunchyroll) | no Wikipedia title, no Wikidata item, no critics score, no audience score |
+| 40 | Mononoke the Movie: Chapter III - The Curse of the Serpent | Anime film | 2026-05-29 | Netflix | no critics score, no audience score |
+| 41 | Shiboyugi: Playing Death Games to Put Food on the Table 44: Cloudy Beach | Anime film | 2026-07-10 | Crunchyroll | no Wikipedia title, no Wikidata item, no critics score, no audience score |
+| 42 | Chiikawa the Movie: The Secret of Mermaid Island | Anime film | 2026-07-24 | Theaters (GKIDS) | no critics score, no audience score |
+| 43 | The Ribbon Hero | Anime film | 2026-08-08 | Netflix | no critics score, no audience score |
+| 44 | Puella Magi Madoka Magica the Movie -Walpurgisnacht: Rising- | Anime film | 2026-08-28 | Theaters (Aniplex) | no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 45 | Rascal Does Not Dream of a Dear Friend | Anime film | 2026-10-16 | Theaters (Crunchyroll) | no Wikidata item, no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 46 | Grotesqqque | Anime film | 2026-11-06 | Netflix | no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 47 | Witch on the Holy Night | Anime film | 2026-11-20 | Theaters (Crunchyroll) | no Wikidata item, no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 48 | Star Wars: The Mandalorian and Grogu | Film | 2026-05-22 | Disney / Lucasfilm | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 49 | The End of Oak Street | Film | 2026-08-14 | Warner Bros. | no Wikipedia title, no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 50 | Ghosts: The Possession of Button House | Film | 2026 | Lionsgate | no Rotten Tomatoes id, no critics score, no audience score |
+| 51 | It: Welcome to Derry S1 | Series | 2025-10-26 | HBO | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 52 | Goosebumps: The Vanishing S2 | Series | 2025-01-10 | Disney+ | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 53 | SurrealEstate S3 | Series | 2025-04-03 | Syfy | no Rotten Tomatoes id, no critics score, no audience score |
+| 54 | The Terror: Devil in Silver S3 | Series | 2026-08 | AMC | no Wikidata item, no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 55 | Coven Academy S1 | Series | 2026-10-01 | Freeform / Disney+ | no Rotten Tomatoes id, no critics score, no audience score |
+| 56 | The Witch Farm S1 | Series | 2026 | BBC | no IMDb id, no Rotten Tomatoes id, no IMDb rating, no critics score, no audience score |
+| 57 | Sanctuary: A Witch’s Tale S2 | Series | 2026-01-29 | AMC+ | no Rotten Tomatoes id, no critics score, no audience score |
+| 58 | Interview with the Vampire S3 | Series | 2026 | AMC | no IMDb rating, no score from the Rotten Tomatoes page, no critics score, no audience score |
+| 59 | The Librarians: The Next Chapter S2 | Series | 2026 | TNT | no critics score, no audience score |
+| 60 | Mayfair Witches S3 | Series | 2026-12-30 | AMC | no critics score, no audience score |

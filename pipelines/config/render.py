@@ -1,3 +1,4 @@
+from pipelines.config.films import Gap
 from pipelines.config.score import (
     ALPHA,
     ANIMATED_FILM,
@@ -39,13 +40,26 @@ SCORE = (
     "Ratings and scores were read on {date} from the IMDb ratings dataset and from the Rotten Tomatoes pages."
 )
 COUNTS = "{} of {} scored titles pass. {} titles have no score yet."
-COLUMNS = ("N", "Title", "Kind", "Released", "On", "IMDb", "Votes", "Critics", "Audience", "Score")
+SHARED_COLUMNS = ("N", "Title", "Kind", "Released", "On")
+COLUMNS = (*SHARED_COLUMNS, "IMDb", "Votes", "Critics", "Audience", "Score")
+MISSING_COLUMN = "Missing"
+UNSCORED_COLUMNS = (*SHARED_COLUMNS, MISSING_COLUMN)
 KIND_LABELS = {
     FILM: "Film",
     ANIMATED_FILM: "Animated film",
     ANIME_FILM: "Anime film",
     SERIES: "Series",
     ANIMATED_SERIES: "Animated series",
+}
+GAP_TEXT = {
+    Gap.WIKI: "no Wikipedia title",
+    Gap.QID: "no Wikidata item",
+    Gap.IMDB_ID: "no IMDb id",
+    Gap.RT_ID: "no Rotten Tomatoes id",
+    Gap.IMDB_RATING: "no IMDb rating",
+    Gap.RT_PAGE: "no score from the Rotten Tomatoes page",
+    Gap.RT_CRITICS: "no critics score",
+    Gap.RT_AUDIENCE: "no audience score",
 }
 REQUIRED_COLUMNS = (*SCORE_REQUIRED_COLUMNS, SEASON, OUTLET, SCORE_BASIS, TORRENT_SCORE, VERDICT)
 FEW_MARK = " (few)"

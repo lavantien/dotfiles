@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file, newest first. One short line per release states what happened, with no detail enumeration, the commit history carries the detail. Versioning is major.minor. Unreleased work is written under an `## [Unreleased]` heading that is renamed to the version and date at release time.
 
+## [Unreleased]
+
+The film pipeline counts a Wikidata date value that is null or a number as a missing date, drops an empty title before it asks Wikidata, and `torrent_films.md` ends with a second table that lists the titles without a score and the data each one misses.
+
 ## [6.18] - 2027-01-02
 
 `pipelines/` is a Python package of command line pipelines that run through uv. The notebook pipeline builds a notebook from a cell plan and runs it in place with answers from a text file. The film pipeline reads a catalog of 300 rows in 5 tsv files, collects the facts from Wikidata, the ratings from the IMDb ratings dataset and the scores from the Rotten Tomatoes pages, scores each title with `torrent_score = IMDb rating x (RT / 100) ^ 0.25`, and writes the titles at 6.35 or more to `torrent_films.md` at the repository root. The `guard` command reads the provider quota, the memory of the project processes and the progress logs, and `clean` deletes the cache folder. The readme describes the commands under Pipelines.
