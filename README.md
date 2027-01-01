@@ -220,12 +220,18 @@ If git hooks are not running, set `git config --global core.hooksPath ~/.config/
 | `films.collect` | `films.facts`, `films.imdb` and `films.rt` in 1 run | `data/films/ratings.tsv` |
 | `films.score` | the ratings file | `data/films/scores.tsv` |
 | `films.render` | the scores file | `torrent_films.md` |
+| `docx` | a paper folder with `cover.md`, `references.md` and the section files under `sections/` | a `.docx` file, a `.pdf` file and 1 png file per page |
+| `xlsx` | csv or tsv files | 1 workbook with 1 sheet per file |
 
 `clean` takes `--cache-root` with another parent folder of the cache. `guard` takes `--progress-dir` with the folder of the progress logs and `--active` with the log file names to watch.
 
 The notebook pipeline turns a cell plan into a notebook and runs it in place. `notebook run` takes `--answers` with a text file that feeds the `input` calls of the run, and `--timeout` with a limit in seconds, 600 by default.
 
 The film pipeline keeps a catalog of science fiction and fantasy titles in `data/films/catalog/`, 1 tsv file per group: live action films, animated films, Japanese animated films, live action series and animated series. A row holds a title with its season, release date, outlet, IMDb id, Rotten Tomatoes id and status. A row without ids takes them from the Wikidata item of its title. `films.collect` reads the facts of each row from Wikidata, the rating and the vote count from the IMDb ratings dataset, and the critics and audience scores from the Rotten Tomatoes pages. `films.score` computes `torrent_score = IMDb rating x (RT / 100) ^ 0.25` with RT the critics score, or the audience score when no critics score exists, and a title passes at 6.35 or more. A title under 10,000 votes passes with the mark `few`. `--alpha`, `--audience-weight`, `--runtime-exponent`, `--min-score` and `--min-votes` change these settings. `films.render` writes the passing titles in falling order of score, then a second table with the titles that have no score and the data each one misses.
+
+The docs pipeline turns a paper folder into a Word document. The folder holds `cover.md` with a `key: value` line per cover line, `references.md` with a `- key: entry` line per reference, and the section files under `sections/` in file name order. A section file holds headings of 1 to 3 marks, paragraphs with `"..."` for italic text and `**...**` for bold text, `[@key]` for a citation, `\newpage` before a heading that starts a new page, and `\figure{file|caption}`, `\table{file|caption}` and `\code{file|function|caption}` for a picture, a csv or tsv table and a function of a Python file. The command writes the document into the paper folder under the folder name, then updates the fields and the table of contents in Word and exports the pdf. `--out` names the document file, `--no-word` stops after the document file, and `--pages-dir` names a folder that receives 1 png per page. The Word step needs pwsh and Word, and a missing one stops the command with a line that names it.
+
+The workbook pipeline turns csv or tsv files into 1 workbook with 1 sheet per file. A sheet carries the name of its file, a bold header row with a fill color, a frozen header row and a column width that fits the longest cell. A cell that holds an integer or a decimal becomes a number. `--out` names the workbook file, `tables.xlsx` beside the first file by default.
 
 The tests of the package run with `uv run --project pipelines python -B -m unittest discover -s tests -t .` from the repository root.
 
