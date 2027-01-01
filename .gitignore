@@ -5,3 +5,5 @@ nul
 .claude/*.local.md
 /coverage
 coverage-bash.json
+pipelines/.venv/
+__pycache__/

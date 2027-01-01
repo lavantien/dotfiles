@@ -1,0 +1,25 @@
+[project]
+name = "pipelines"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "nbclient",
+    "nbformat",
+    "ipykernel",
+    "openpyxl",
+    "pillow",
+    "psutil",
+    "pypdf",
+    "python-docx",
+    "python-pptx",
+]
+
+[project.scripts]
+pipelines = "pipelines.__main__:main"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
