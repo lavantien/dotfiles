@@ -222,19 +222,21 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(arguments.scores, root / "data" / "films" / "scores.tsv")
         self.assertEqual(arguments.out, root / "torrent_films.md")
 
-    def run_command(self, folder: str, text: str | None, *arguments: str) -> tuple[int, str, Path]:
+    def run_command(
+        self, folder: str, text: str | None, *arguments: str, today: datetime.date | None = None
+    ) -> tuple[int, str, Path]:
         source = Path(folder) / "scores.tsv"
         target = Path(folder) / "torrent_films.md"
         if text is not None:
             source.write_text(text, encoding="utf-8", newline="")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            code = render.main(["--scores", str(source), "--out", str(target), *arguments])
+            code = render.main(["--scores", str(source), "--out", str(target), *arguments], today=today)
         return code, output.getvalue(), target
 
     def test_command_writes_the_document(self):
         with TemporaryDirectory() as folder:
-            code, output, target = self.run_command(folder, scores_text(fixture()))
+            code, output, target = self.run_command(folder, scores_text(fixture()), today=DATE)
             self.assertEqual(code, EXIT_OK)
             written = target.read_text(encoding="utf-8", newline="")
         self.assertEqual(written, document_text(COUNTS, LISTED))

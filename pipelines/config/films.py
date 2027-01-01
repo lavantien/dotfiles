@@ -9,6 +9,7 @@ from pipelines.config import CACHE_NAME
 PREFIX = "[films]"
 STEP = "step"
 COMMAND = "python -m pipelines"
+NAME_CATALOG = "films.catalog"
 NAME_FACTS = "films.facts"
 NAME_IMDB = "films.imdb"
 NAME_RT = "films.rt"
@@ -25,6 +26,9 @@ STEP_IMDB = "imdb"
 STEP_RT = "rt"
 STEP_GAPS = "gaps"
 STEP_RETRY = "retry"
+STEP_GROUP = "group"
+STEP_CANDIDATE = "candidate"
+STEP_CLASSES = "classes"
 
 OPTION_CATALOG = "--catalog"
 OPTION_FACTS = "--facts"
@@ -38,6 +42,7 @@ HELP_OUT = "file that receives the tsv"
 HELP_CACHE = "folder that holds the cached downloads"
 HELP_RATINGS = "file that holds the tsv of the imdb step"
 HELP_WORKERS = "number of pages requested at the same time"
+USAGE_CATALOG = f"{COMMAND} {NAME_CATALOG} [{OPTION_CATALOG} <folder>]"
 USAGE_FACTS = f"{COMMAND} {NAME_FACTS} [{OPTION_CATALOG} <folder>] [{OPTION_OUT} <file>]"
 USAGE_IMDB = f"{COMMAND} {NAME_IMDB} [{OPTION_FACTS} <file>] [{OPTION_OUT} <file>] [{OPTION_CACHE} <folder>]"
 USAGE_RT = (
@@ -63,6 +68,7 @@ CARRIAGE_RETURN = "\r"
 SPACE = " "
 COMMA = ","
 COMMA_SPACE = ", "
+OR = " or "
 PIPE = "|"
 TSV_SUFFIX = ".tsv"
 
@@ -86,7 +92,7 @@ FETCH_ERRORS = (OSError, ValueError, HTTPException)
 WINDOW_START = date(2025, 1, 1)
 WINDOW_END = date(2026, 12, 31)
 YEAR_ONLY_YEARS = tuple(range(WINDOW_START.year, WINDOW_END.year + 1))
-YEARS_TEXT = " or ".join(str(year) for year in YEAR_ONLY_YEARS)
+YEARS_TEXT = OR.join(str(year) for year in YEAR_ONLY_YEARS)
 WINDOW_TEXT = f"{WINDOW_START.isoformat()} to {WINDOW_END.isoformat()}"
 RELEASED_PATTERN = r"([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?"
 SEASON_PATTERN = r"[1-9][0-9]*(,[1-9][0-9]*)*"
@@ -139,6 +145,7 @@ COLUMN_SOURCE = "source"
 COLUMN_STATUS = "status"
 COLUMN_NOTE = "note"
 COLUMN_QID = "qid"
+COLUMN_WIKI_MATCH = "wiki_match"
 COLUMN_WIKI_DATES = "wiki_dates"
 COLUMN_COUNTRIES = "countries"
 COLUMN_LANGUAGES = "languages"
@@ -168,6 +175,7 @@ CATALOG_HEADER = (
 )
 FACTS_EXTRA = (
     COLUMN_QID,
+    COLUMN_WIKI_MATCH,
     COLUMN_WIKI_DATES,
     COLUMN_COUNTRIES,
     COLUMN_LANGUAGES,
@@ -211,6 +219,13 @@ WIKIDATA_LABEL_QUERY = {
     "languages": WIKIDATA_LANGUAGE,
     "format": "json",
 }
+WIKIDATA_CLAIM_QUERY = {
+    "action": "wbgetentities",
+    "props": "claims",
+    "format": "json",
+}
+PROP_INSTANCE = "P31"
+PROP_SUBCLASS = "P279"
 PROP_IMDB = "P345"
 PROP_RT = "P1258"
 PROP_RELEASE = "P577"
@@ -227,6 +242,52 @@ UNIT_US_DOLLAR = "Q4917"
 WIKIDATA_TIME_PATTERN = r"\+([0-9]{4})-([0-9]{2})-([0-9]{2})T(?:[0-9]{2}:){2}[0-9]{2}Z"
 RT_PATH_PREFIXES = ("m/", "tv/")
 API_ERROR_NO_ENTITY = "no-such-entity"
+
+CLASS_FILM = "Q11424"
+CLASS_ANIMATED_FILM = "Q202866"
+CLASS_TELEVISION_FILM = "Q506240"
+CLASS_TELEVISION_SERIES = "Q5398426"
+CLASS_TELEVISION_PROGRAM = "Q15416"
+CLASS_WEB_SERIES = "Q526877"
+CLASS_TELEVISION_SPECIAL = "Q1261214"
+CLASS_EPISODE = "Q21191270"
+FILM_CLASSES = (CLASS_FILM, CLASS_ANIMATED_FILM, CLASS_TELEVISION_FILM)
+SERIES_CLASSES = (CLASS_TELEVISION_SERIES, CLASS_TELEVISION_PROGRAM, CLASS_WEB_SERIES)
+REFUSED_CLASSES = (CLASS_TELEVISION_FILM, CLASS_TELEVISION_SPECIAL, CLASS_EPISODE)
+CLASS_DEPTH = 2
+KIND_FILM = "film"
+KIND_SERIES = "television series"
+YEAR_DIGITS = 4
+YEAR_WINDOW = 1
+WIKI_SUFFIX = r"^(.*) \([^()]*\)$"
+YEAR_PLACEHOLDER = r"\{year(?:-([0-9]+))?\}"
+TYPOGRAPHIC_APOSTROPHE = "’"
+STRAIGHT_APOSTROPHE = "'"
+SERIES_STAGES = (
+    (
+        " ({year} TV series)",
+        " ({year-1} TV series)",
+        " ({year-2} TV series)",
+        " ({year-3} TV series)",
+        " ({year-4} TV series)",
+    ),
+    ("",),
+    (
+        " (TV series)",
+        " (American TV series)",
+        " (Japanese TV series)",
+        " (anime)",
+        " (web series)",
+        " (miniseries)",
+        " (British TV series)",
+        " (Canadian TV series)",
+    ),
+)
+FILM_STAGES = (
+    ("",),
+    (" (film)", " ({year} film)", " ({year-1} film)"),
+    (" ({year} American film)", " ({year} British film)", " ({year} animated film)", " ({year} anime film)"),
+)
 
 KEY_AMOUNT = "amount"
 KEY_CLAIMS = "claims"
@@ -287,7 +348,6 @@ CAUSE_RELEASED_YEAR = "the released cell holds '{text}' and a year alone counts 
 CAUSE_RELEASED_CALENDAR = "the released cell holds '{text}' and that is not a calendar date"
 CAUSE_RELEASED_WINDOW = "the released cell holds '{text}' and the date must fall inside " + WINDOW_TEXT
 CAUSE_OUTLET_EMPTY = "the outlet cell is empty"
-CAUSE_TAG_EMPTY = "the tag cell is empty"
 CAUSE_IMDB = "the imdb cell holds '{text}' and needs an id like tt5950044"
 CAUSE_RT = "the rt cell holds '{text}' and needs an id like superman_2025 with an optional |sNN season mapping"
 CAUSE_RT_MAPPING_COUNT = (
@@ -306,6 +366,9 @@ CAUSE_FOLDER_NO_FILES = "the folder holds no tsv file"
 CAUSE_DUPLICATE = "a row with the title {title} and the season '{season}' already exists in {file} row {number}"
 CAUSE_NO_WIKI = "the wiki cell is empty"
 CAUSE_NO_ITEM = "the wiki title has no wikidata item"
+CAUSE_NO_CLASS = "the item {qid} is not a {kind}"
+CAUSE_NO_YEAR = "the item {qid} has no publication date in {first} to {last}"
+CAUSE_NO_CANDIDATE = "no candidate title has an item that fits the group"
 CAUSE_DATE_PARTS = "the date has no month or day"
 CAUSE_DATE_SHAPE = "the date is not in the wikidata form +2025-07-11T00:00:00Z"
 STEP_RELEASE = "release"

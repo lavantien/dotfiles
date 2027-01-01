@@ -1,7 +1,6 @@
 import contextlib
 import gzip
 import io
-import json
 import tempfile
 import time
 import unittest
@@ -11,7 +10,19 @@ from unittest import mock
 from pipelines.config import EXIT_FAIL, EXIT_OK
 from pipelines.config import films as config
 from pipelines.films import collect, facts
-from tests.pipelines.test_films_facts import LABELS, SEVERANCE, SUPERMAN, Replies, claim, entity, item, labelled, query
+from tests.pipelines.test_films_facts import (
+    LABELS,
+    PARENTS,
+    SEVERANCE,
+    SUPERMAN,
+    Replies,
+    claim,
+    entity,
+    ids_for,
+    item,
+    labelled,
+    moment,
+)
 from tests.pipelines.test_films_rt import block, not_found, page
 
 TEMP_PREFIX = "dotfiles-films-collect-"
@@ -21,13 +32,13 @@ UTF8 = "utf-8"
 BASE = "https://www.rottentomatoes.com"
 CATALOG_HEADER = "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote\n"
 OUTPUT_HEADER = (
-    "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote\tqid\twiki_dates\tcountries"
-    "\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes\trt_critics\trt_audience\trt_seasons\tgaps\n"
+    "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote\tqid\twiki_match\twiki_dates"
+    "\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes\trt_critics\trt_audience\trt_seasons\tgaps\n"
 )
 CATALOG_ROWS = (
     "Superman\t\tfilm\t2025-07-11\tWarner Bros.\tSci-Fi\tSuperman (2025 film)\t\t\thttps://example.com/superman\tok\t\n"
     "Severance\t2\tseries\t2025-01-17\tApple TV\tSci-Fi\tSeverance (TV series)\t\t\t\tok\t\n"
-    "Elio\t\tanimated_film\t2025-06-20\tDisney\tSci-Fi\tElio (film)\t\t\t\tok\t\n"
+    "Elio\t\tanimated_film\t2025-06-20\tDisney\tSci-Fi\tElio (2025 film)\t\t\t\tok\t\n"
     "Tron: Ares\t\tfilm\t2026-12-31\tDisney\tSci-Fi\tTron: Ares\t\t\thttps://example.com/tron\tout\tdelayed\n"
     "No Such Film\t\tfilm\t2025-01-01\tA24\tSci-Fi\tNo Such Film (film)\t\t\t\tok\t\n"
     "Mickey 17\t\tfilm\t2025-03-07\tWarner Bros.\tSci-Fi\t\t\t\t\tok\t\n"
@@ -36,8 +47,10 @@ ELIO = entity(
     "Q113879962",
     "Elio (film)",
     {
+        "P31": [item("Q202866")],
         "P345": [claim("tt4900148")],
         "P1258": [claim("m/elio")],
+        "P577": [moment("+2025-06-20T00:00:00Z")],
         "P495": [item("Q30")],
         "P272": [item("Q127552")],
         "P750": [item("Q1323594")],
@@ -55,7 +68,7 @@ ALL_LABELS = {
 }
 DATASET = "tconst\taverageRating\tnumVotes\ntt5950044\t7.1\t210000\ntt11280740\t8.3\t140000\n"
 DATASET_BYTES = gzip.compress(DATASET.encode(UTF8), mtime=0)
-EMPTY_FACTS = ("", "", "", "", "", "", "")
+EMPTY_FACTS = ("", "", "", "", "", "", "", "")
 EMPTY_SCORES = ("", "", "")
 EXPECTED = (
     (
@@ -75,6 +88,7 @@ EXPECTED = (
         ),
         (
             "Q116547790",
+            "",
             "2025-07-11,2025-07-10,2025-07-09",
             "United States",
             "",
@@ -101,7 +115,7 @@ EXPECTED = (
             "ok",
             "",
         ),
-        ("Q101096725", "", "United States,Canada", "English", "48.5", "5000000", "Q7304367,Apple TV,InterCom"),
+        ("Q101096725", "", "", "United States,Canada", "English", "48.5", "5000000", "Q7304367,Apple TV,InterCom"),
         ("8.3", "140000"),
         ("94", "74", "2:94"),
         "",
@@ -114,14 +128,14 @@ EXPECTED = (
             "2025-06-20",
             "Disney",
             "Sci-Fi",
-            "Elio (film)",
+            "Elio (2025 film)",
             "tt4900148",
             "elio",
             "",
             "ok",
             "",
         ),
-        ("Q113879962", "", "United States", "", "", "", "Pixar,Walt Disney Studios"),
+        ("Q113879962", "Elio (film)", "2025-06-20", "United States", "", "", "", "Pixar,Walt Disney Studios"),
         ("", ""),
         EMPTY_SCORES,
         "imdb_rating,rt_page,rt_critics,rt_audience",
@@ -182,18 +196,13 @@ ELIO_URL = f"{BASE}/m/elio"
 EXPECTED_ERRORS = f"[films] fail name=pages url={ELIO_URL} cause=HTTPError: HTTP Error 404: Not Found\n"
 
 
-def labels_for(url: str) -> bytes:
-    ids = query(url)["ids"][0].split("|")
-    return json.dumps({"entities": {qid: ALL_LABELS[qid] for qid in ids}, "success": 1}).encode(UTF8)
-
-
 def server() -> Replies:
     return Replies(
         ("/m/superman_2025", page(block('"83%"', '"90%"')).encode(UTF8)),
         ("/tv/severance/s02", page(block('"94%"', '"74%"')).encode(UTF8)),
         ("/m/elio", not_found()),
         ("title.ratings.tsv.gz", DATASET_BYTES),
-        ("ids=", labels_for),
+        ("ids=", ids_for(PARENTS, ALL_LABELS)),
         ("titles=", ENTITIES),
     )
 
@@ -203,8 +212,13 @@ def step_lines(cache: Path, out: Path) -> list[str]:
     return [
         "[films] step name=catalog files=1 rows=6 out=1",
         "[films] skip name=entities title=Mickey 17 cause=the wiki cell is empty",
+        "[films] skip name=entities title=Elio (2025 film) cause=the wiki title has no wikidata item",
         "[films] skip name=entities title=No Such Film (film) cause=the wiki title has no wikidata item",
-        "[films] step name=entities requests=1 rows=6 resolved=3 missing=2",
+        "[films] step name=candidate cell=Elio (2025 film) title=Elio (film)",
+        "[films] skip name=candidate cell=No Such Film (film) cause=no candidate title has an item that fits the group",
+        "[films] step name=candidate requests=3 rows=2 resolved=1 missing=1",
+        "[films] step name=classes requests=0 classes=0",
+        "[films] step name=entities requests=4 rows=6 resolved=3 missing=2",
         "[films] step name=labels requests=1 items=10 unlabeled=1",
         "[films] step name=facts rows=6 both=0 missing=2",
         f"[films] step name=cache folder={cache.as_posix()} purged=0",
@@ -285,7 +299,7 @@ class Collect(unittest.TestCase):
         lines = [TAB.join(row[column] for column in config.OUTPUT_HEADER) for row in rows]
         self.assertEqual(lines, EXPECTED_FILE[len(OUTPUT_HEADER) :].splitlines())
         self.assertEqual(counts, EXPECTED_COUNTS)
-        self.assertEqual(out.getvalue().splitlines(), step_lines(cache, Path("unused"))[:14])
+        self.assertEqual(out.getvalue().splitlines(), step_lines(cache, Path("unused"))[:19])
         self.assertEqual(errors.getvalue(), EXPECTED_ERRORS)
 
 
@@ -297,8 +311,8 @@ class Main(unittest.TestCase):
         catalog = catalog_in(root)
         out = root / "nested" / "ratings.tsv"
         cache = root / "cache"
-        self.assertEqual([len(cells_of(parts)) for parts in EXPECTED], [25, 25, 25, 25, 25, 25])
-        self.assertEqual(len(OUTPUT_HEADER.rstrip(NEWLINE).split(TAB)), 25)
+        self.assertEqual([len(cells_of(parts)) for parts in EXPECTED], [26, 26, 26, 26, 26, 26])
+        self.assertEqual(len(OUTPUT_HEADER.rstrip(NEWLINE).split(TAB)), 26)
         with mock.patch.object(facts, "fetch", server()):
             code, printed, errors = run_main("--catalog", str(catalog), "--out", str(out), "--cache", str(cache))
         self.assertEqual(code, EXIT_OK, errors)

@@ -24,7 +24,7 @@ DATASET = "tconst\taverageRating\tnumVotes\ntt0000001\t5.7\t2251\ntt11280740\t8.
 DATASET_BYTES = gzip.compress(DATASET.encode(UTF8), mtime=0)
 FACTS_HEADER = (
     "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote"
-    "\tqid\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\n"
+    "\tqid\twiki_match\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\n"
 )
 IMDB_HEADER = FACTS_HEADER.rstrip(NEWLINE) + "\timdb_rating\timdb_votes\n"
 SUPERMAN_CELLS = (
@@ -41,6 +41,7 @@ SUPERMAN_CELLS = (
     "ok",
     "",
     "Q116547790",
+    "",
     "2025-07-11",
     "United States",
     "",
@@ -68,6 +69,7 @@ TRON_CELLS = (
     "",
     "",
     "",
+    "",
 )
 MICKEY_CELLS = (
     "Mickey 17",
@@ -83,6 +85,7 @@ MICKEY_CELLS = (
     "ok",
     "",
     "Q1",
+    "",
     "",
     "",
     "",
@@ -272,7 +275,7 @@ class Main(unittest.TestCase):
         with mock.patch.object(facts, "fetch", replies):
             code, printed, errors = run_main("--facts", str(source), "--out", str(out), "--cache", str(cache))
         self.assertEqual(code, EXIT_OK, errors)
-        self.assertEqual([len(cells) for cells in FACTS_CELLS], [19, 19, 19])
+        self.assertEqual([len(cells) for cells in FACTS_CELLS], [20, 20, 20])
         self.assertEqual(out.read_bytes(), (IMDB_HEADER + IMDB_ROWS).encode(UTF8))
         self.assertEqual(
             printed,

@@ -23,7 +23,7 @@ BASE = "https://www.rottentomatoes.com"
 OPEN = '<script type="application/json" data-json="reviewsData">'
 IMDB_HEADER = (
     "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote"
-    "\tqid\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes\n"
+    "\tqid\twiki_match\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes\n"
 )
 RATINGS_HEADER = IMDB_HEADER.rstrip(NEWLINE) + "\trt_critics\trt_audience\trt_seasons\n"
 SUPERMAN_CELLS = (
@@ -40,6 +40,7 @@ SUPERMAN_CELLS = (
     "ok",
     "",
     "Q116547790",
+    "",
     "2025-07-11",
     "United States",
     "",
@@ -63,6 +64,7 @@ ELIO_CELLS = (
     "ok",
     "",
     "Q113879962",
+    "",
     "2025-06-20",
     "United States",
     "",
@@ -386,7 +388,7 @@ class Main(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         cells = (SUPERMAN_CELLS, ELIO_CELLS)
-        self.assertEqual([len(found) for found in cells], [21, 21])
+        self.assertEqual([len(found) for found in cells], [22, 22])
         source = root / "imdb.tsv"
         source.write_bytes((IMDB_HEADER + "".join(TAB.join(found) + NEWLINE for found in cells)).encode(UTF8))
         out = root / "nested" / "rt.tsv"

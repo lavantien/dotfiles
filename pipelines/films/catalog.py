@@ -2,6 +2,7 @@ import argparse
 import re
 import sys
 from calendar import monthrange
+from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from itertools import zip_longest
@@ -204,10 +205,8 @@ def value_causes(row: dict[str, str]) -> list[str]:
     released = released_cause(row[config.COLUMN_RELEASED])
     if released:
         causes.append(released)
-    if not row[config.COLUMN_OUTLET]:
+    if not row[config.COLUMN_OUTLET] and row[config.COLUMN_STATUS] != config.Status.OUT:
         causes.append(config.CAUSE_OUTLET_EMPTY)
-    if not row[config.COLUMN_TAG]:
-        causes.append(config.CAUSE_TAG_EMPTY)
     imdb = row[config.COLUMN_IMDB]
     if imdb and re.fullmatch(config.IMDB_ID_PATTERN, imdb) is None:
         causes.append(config.CAUSE_IMDB.format(text=imdb))
@@ -267,3 +266,18 @@ def load_catalog(folder: Path) -> list[dict[str, str]]:
         if numbers:
             raise CatalogError(path.as_posix(), numbers, causes)
     return rows
+
+
+def check(options: argparse.Namespace) -> str:
+    rows = load_catalog(options.catalog)
+    live = [row for row in rows if row[config.COLUMN_STATUS] == config.Status.OK]
+    counts = Counter(row[config.COLUMN_GROUP] for row in rows)
+    for group in config.Group:
+        step(config.STEP_GROUP, f"group={group} rows={counts[group]}")
+    return f"{config.OUTCOME_OK} rows={len(rows)} ok={len(live)} out={len(rows) - len(live)}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=config.NAME_CATALOG, usage=config.USAGE_CATALOG)
+    parser.add_argument(config.OPTION_CATALOG, type=Path, default=config.DEFAULT_CATALOG, help=config.HELP_CATALOG)
+    return run(config.NAME_CATALOG, parser, check, argv)

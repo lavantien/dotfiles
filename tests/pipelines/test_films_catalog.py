@@ -261,7 +261,6 @@ BAD_ROWS = (
     (edit(FILM, released="2024-12"), WINDOW.format("2024-12")),
     (edit(FILM, released="2027-01"), WINDOW.format("2027-01")),
     (edit(FILM, outlet=""), "the outlet cell is empty"),
-    (edit(FILM, tag=""), "the tag cell is empty"),
     (edit(FILM, imdb="5950044"), "the imdb cell holds '5950044' and needs an id like tt5950044"),
     (edit(FILM, imdb="tt12345"), "the imdb cell holds 'tt12345' and needs an id like tt5950044"),
     (edit(FILM, imdb="TT5950044"), "the imdb cell holds 'TT5950044' and needs an id like tt5950044"),
@@ -370,6 +369,17 @@ class Rows(unittest.TestCase):
                 "the status cell holds 'maybe' and needs ok or out",
             ],
         )
+
+    def test_an_empty_tag_cell_loads_for_a_film_and_for_a_series(self):
+        for row in (edit(FILM, tag=""), edit(SERIES, tag="")):
+            with self.subTest(group=row[2]):
+                rows = catalog.load_catalog(folder_of(self, {"a.tsv": text(row)}))
+                self.assertEqual([found["tag"] for found in rows], [""])
+
+    def test_an_out_row_loads_with_an_empty_outlet_cell(self):
+        outside = edit(FILM, title="Elio", outlet="", status="out", note="no distributor on the list found")
+        rows = catalog.load_catalog(folder_of(self, {"a.tsv": text(FILM, outside)}))
+        self.assertEqual([(found["status"], found["outlet"]) for found in rows], [("ok", "Warner Bros."), ("out", "")])
 
     def test_two_rows_with_the_same_title_and_season_in_one_file_are_an_error(self):
         error = failure(self, {"a.tsv": text(FILM, SERIES, edit(FILM, released="2025-07-12"))})
@@ -505,6 +515,58 @@ class Tables(unittest.TestCase):
         for cell, expected in cases:
             with self.subTest(cell=cell):
                 self.assertEqual(catalog.split_rt(cell), expected)
+
+
+class Command(unittest.TestCase):
+    def command(self, files: dict[str, bytes]) -> tuple[Path, int, str, str]:
+        folder = folder_of(self, files)
+        out, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+            code = catalog.main([config.OPTION_CATALOG, str(folder)])
+        return folder, code, out.getvalue(), errors.getvalue()
+
+    def test_main_loads_the_folder_and_prints_the_exit_counts_and_1_line_per_group(self):
+        files = {"alpha.tsv": text(*A_ROWS), "Zulu.tsv": text(*B_ROWS)}
+        folder, code, printed, errors = self.command(files)
+        self.assertEqual(code, EXIT_OK, errors)
+        self.assertEqual(
+            printed,
+            f"[films] entry name=films.catalog argv=--catalog {folder}\n"
+            "[films] step name=group group=film rows=3\n"
+            "[films] step name=group group=animated_film rows=2\n"
+            "[films] step name=group group=anime_film rows=1\n"
+            "[films] step name=group group=series rows=4\n"
+            "[films] step name=group group=animated_series rows=5\n"
+            "[films] exit name=films.catalog ok rows=15 ok=14 out=1\n",
+        )
+        self.assertEqual(errors, "")
+
+    def test_a_group_without_rows_prints_0_and_an_out_row_counts_as_out(self):
+        delayed = edit(FILM, tag="", status="out", note="delayed")
+        _, code, printed, errors = self.command({"a.tsv": text(delayed)})
+        self.assertEqual(code, EXIT_OK, errors)
+        self.assertEqual(
+            printed.splitlines()[1:],
+            [
+                "[films] step name=group group=film rows=1",
+                "[films] step name=group group=animated_film rows=0",
+                "[films] step name=group group=anime_film rows=0",
+                "[films] step name=group group=series rows=0",
+                "[films] step name=group group=animated_series rows=0",
+                "[films] exit name=films.catalog ok rows=1 ok=0 out=1",
+            ],
+        )
+
+    def test_a_bad_catalog_exits_1_with_the_row_and_the_cause_and_no_group_line(self):
+        folder, code, printed, errors = self.command({"a.tsv": text(FILM, SERIES, edit(FILM, title=""))})
+        self.assertEqual(code, EXIT_FAIL)
+        self.assertEqual(printed, f"[films] entry name=films.catalog argv=--catalog {folder}\n")
+        self.assertEqual(
+            errors,
+            f"[films] fail name=films.catalog file={(folder / 'a.tsv').as_posix()}"
+            " row=4 cause=the title cell is empty\n"
+            "[films] exit name=films.catalog fail code=1\n",
+        )
 
 
 class Run(unittest.TestCase):
