@@ -37,6 +37,7 @@ Here are some quick common prompts ready for yanking:
 - [Quick start](#quick-start)
 - [Repo layout](#repo-layout)
 - [Available commands](#available-commands)
+- [Pipelines](#pipelines)
 - [Tools matrix](#tools-matrix)
 - [Hooks and config merging](#hooks-and-config-merging)
 - [Neovim](#neovim)
@@ -110,13 +111,15 @@ up  # Runs update-all
 | `assets/`     | WezTerm background wallpapers, deployed to ~/assets                                                                                                                        |
 | `bootstrap/`  | bootstrap.sh and bootstrap.ps1, per-platform install scripts, and lib/ helpers                                                                                             |
 | `books/`      | The published corpus volumes as PDFs, numbered 01 through 15 plus 17                                                                                                       |
+| `data/`       | The film catalog in 5 tsv files, the collected ratings and the scores |
 | `docs/`       | puml sources with rendered pngs for the readme diagrams                                                                                                                    |
 | `home/`       | Home-level configs: .bash_aliases, .zshrc, .gitconfig, Microsoft.PowerShell_profile.ps1, .dotfiles.config.yaml.example                                                     |
 | `lib/`        | Shared script libraries: config parsing and JSON merge                                                                                                                     |
 | `playground/` | Scratch space for one-off programs, committed with the work unless it holds secrets                                                                                        |
+| `pipelines/` | Python command pipelines run through uv: notebooks, the film list, the guard and the cache clean |
 | `scripts/`    | Every maintenance script: allow, deploy, update, update-all, git-update-repos, sync-book, books-index, diagrams, healthcheck, backup, restore, uninstall, cleanup one-offs |
 
-The root also carries README.md, CHANGELOG.md, DOCKER_K8S.md, LICENSE, the Makefile, the lint configs selene.toml, typos.toml, and vim.yml, and git-clone-all.sh, a vendored gh utility kept at the root.
+The root also carries README.md, CHANGELOG.md, DOCKER_K8S.md, LICENSE, the Makefile, the lint configs selene.toml, typos.toml, and vim.yml, git-clone-all.sh, a vendored gh utility kept at the root, and torrent_films.md, the film list that `films.render` writes.
 
 ## Available commands
 
@@ -199,6 +202,32 @@ Configuration priority: command-line flags override the config file, and the con
 ```
 
 If git hooks are not running, set `git config --global core.hooksPath ~/.config/git/hooks`. If the PowerShell execution policy blocks the scripts, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`. If Neovim plugins are not installing, run `:lua vim.pack.update()` in Neovim or press `<leader>u`. If zoxide is not jumping, use directories normally for a few days to let it learn.
+
+## Pipelines
+
+`pipelines/` is a Python 3.14 package of command line pipelines. A command runs through uv as `uv run --project pipelines python -m pipelines <command>`, and the first run creates `pipelines/.venv/` with the dependencies. The name of a command names its pipeline and often its step, as in `films.score`. Every command prints an entry line and an exit line with its exit code, and a failed step prints a line that names its cause.
+
+| Command | Input | Output |
+| --- | --- | --- |
+| `clean` | none | deletes the `pipelines-cache` folder in the temp folder of the operating system |
+| `guard` | the quota of the 5 hour plan window, the working set of the project processes, the progress logs | the 3 readings and the names of the triggers that fire |
+| `notebook build` | a cell plan, a Python file that lists the cells of a notebook as markdown or code | an `.ipynb` file |
+| `notebook run` | an `.ipynb` file and an optional text file of answers | the same notebook with the outputs of its cells |
+| `films.catalog` | the 5 catalog files | 1 count line per group |
+| `films.facts` | the 5 catalog files and Wikidata | a tsv file with the facts of each row |
+| `films.imdb` | the facts file and the IMDb ratings dataset | a tsv file with the rating and the votes of each row |
+| `films.rt` | the ratings file and the Rotten Tomatoes pages | a tsv file with the critics and audience scores |
+| `films.collect` | `films.facts`, `films.imdb` and `films.rt` in 1 run | `data/films/ratings.tsv` |
+| `films.score` | the ratings file | `data/films/scores.tsv` |
+| `films.render` | the scores file | `torrent_films.md` |
+
+`clean` takes `--cache-root` with another parent folder of the cache. `guard` takes `--progress-dir` with the folder of the progress logs and `--active` with the log file names to watch.
+
+The notebook pipeline turns a cell plan into a notebook and runs it in place. `notebook run` takes `--answers` with a text file that feeds the `input` calls of the run, and `--timeout` with a limit in seconds, 600 by default.
+
+The film pipeline keeps a catalog of science fiction and fantasy titles in `data/films/catalog/`, 1 tsv file per group: live action films, animated films, Japanese animated films, live action series and animated series. A row holds a title with its season, release date, outlet, IMDb id, Rotten Tomatoes id and status. A row without ids takes them from the Wikidata item of its title. `films.collect` reads the facts of each row from Wikidata, the rating and the vote count from the IMDb ratings dataset, and the critics and audience scores from the Rotten Tomatoes pages. `films.score` computes `torrent_score = IMDb rating x (RT / 100) ^ 0.25` with RT the critics score, or the audience score when no critics score exists, and a title passes at 6.35 or more. A title under 10,000 votes passes with the mark `few`. `--alpha`, `--audience-weight`, `--runtime-exponent`, `--min-score` and `--min-votes` change these settings. `films.render` writes the passing titles in falling order of score.
+
+The tests of the package run with `uv run --project pipelines python -B -m unittest discover -s tests -t .` from the repository root.
 
 ## Tools matrix
 
