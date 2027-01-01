@@ -12,6 +12,7 @@ dependencies = [
     "pypdf",
     "python-docx",
     "python-pptx",
+    "matplotlib>=3.11.2",
 ]
 
 [project.scripts]

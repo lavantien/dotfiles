@@ -111,12 +111,12 @@ up  # Runs update-all
 | `assets/`     | WezTerm background wallpapers, deployed to ~/assets                                                                                                                        |
 | `bootstrap/`  | bootstrap.sh and bootstrap.ps1, per-platform install scripts, and lib/ helpers                                                                                             |
 | `books/`      | The published corpus volumes as PDFs, numbered 01 through 15 plus 17                                                                                                       |
-| `data/`       | The film catalog in 5 tsv files, the collected ratings and the scores |
+| `data/`       | The film catalog in 5 tsv files, the collected ratings and the scores                                                                                                      |
 | `docs/`       | puml sources with rendered pngs for the readme diagrams                                                                                                                    |
 | `home/`       | Home-level configs: .bash_aliases, .zshrc, .gitconfig, Microsoft.PowerShell_profile.ps1, .dotfiles.config.yaml.example                                                     |
 | `lib/`        | Shared script libraries: config parsing and JSON merge                                                                                                                     |
 | `playground/` | Scratch space for one-off programs, committed with the work unless it holds secrets                                                                                        |
-| `pipelines/` | Python command pipelines run through uv: notebooks, the film list, the guard and the cache clean |
+| `pipelines/`  | Python command pipelines run through uv: notebooks, the film list, documents, workbooks, slides, pictures, the guard and the cache clean                                   |
 | `scripts/`    | Every maintenance script: allow, deploy, update, update-all, git-update-repos, sync-book, books-index, diagrams, healthcheck, backup, restore, uninstall, cleanup one-offs |
 
 The root also carries README.md, CHANGELOG.md, DOCKER_K8S.md, LICENSE, the Makefile, the lint configs selene.toml, typos.toml, and vim.yml, git-clone-all.sh, a vendored gh utility kept at the root, and torrent_films.md, the film list that `films.render` writes.
@@ -205,24 +205,28 @@ If git hooks are not running, set `git config --global core.hooksPath ~/.config/
 
 ## Pipelines
 
-`pipelines/` is a Python 3.14 package of command line pipelines. A command runs through uv as `uv run --project pipelines python -m pipelines <command>`, and the first run creates `pipelines/.venv/` with the dependencies. The name of a command names its pipeline and often its step, as in `films.score`. Every command prints an entry line and an exit line with its exit code, and a failed step prints a line that names its cause.
+`pipelines/` is a Python 3.14 package of command line pipelines. A command runs through uv as `uv run --project pipelines python -m pipelines <command>`, and the first run creates `pipelines/.venv/` with the dependencies. The name of a command names its pipeline and often its step, as in `films.score`, and `pictures` takes its step as a positional subcommand, as in `pictures chart`. Every command prints an entry line and an exit line with its exit code, and a failed step prints a line that names its cause.
 
-| Command | Input | Output |
-| --- | --- | --- |
-| `clean` | none | deletes the `pipelines-cache` folder in the temp folder of the operating system |
-| `guard` | the quota of the 5 hour plan window, the working set of the project processes, the progress logs | the 3 readings and the names of the triggers that fire |
-| `notebook build` | a cell plan, a Python file that lists the cells of a notebook as markdown or code | an `.ipynb` file |
-| `notebook run` | an `.ipynb` file and an optional text file of answers | the same notebook with the outputs of its cells |
-| `films.catalog` | the 5 catalog files | 1 count line per group |
-| `films.facts` | the 5 catalog files and Wikidata | a tsv file with the facts of each row |
-| `films.imdb` | the facts file and the IMDb ratings dataset | a tsv file with the rating and the votes of each row |
-| `films.rt` | the ratings file and the Rotten Tomatoes pages | a tsv file with the critics and audience scores |
-| `films.collect` | `films.facts`, `films.imdb` and `films.rt` in 1 run | `data/films/ratings.tsv` |
-| `films.score` | the ratings file | `data/films/scores.tsv` |
-| `films.render` | the scores file | `torrent_films.md` |
-| `docx` | a paper folder with `cover.md`, `references.md` and the section files under `sections/` | a `.docx` file, a `.pdf` file and 1 png file per page |
-| `xlsx` | csv or tsv files | 1 workbook with 1 sheet per file |
-| `slides` | a slide plan, a Python file that holds `slides`, a list with 1 dict per slide | a `.pptx` deck |
+| Command            | Input                                                                                            | Output                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `clean`            | none                                                                                             | deletes the `pipelines-cache` folder in the temp folder of the operating system |
+| `guard`            | the quota of the 5 hour plan window, the working set of the project processes, the progress logs | the 3 readings and the names of the triggers that fire                          |
+| `notebook build`   | a cell plan, a Python file that lists the cells of a notebook as markdown or code                | an `.ipynb` file                                                                |
+| `notebook run`     | an `.ipynb` file and an optional text file of answers                                            | the same notebook with the outputs of its cells                                 |
+| `films.catalog`    | the 5 catalog files                                                                              | 1 count line per group                                                          |
+| `films.facts`      | the 5 catalog files and Wikidata                                                                 | a tsv file with the facts of each row                                           |
+| `films.imdb`       | the facts file and the IMDb ratings dataset                                                      | a tsv file with the rating and the votes of each row                            |
+| `films.rt`         | the ratings file and the Rotten Tomatoes pages                                                   | a tsv file with the critics and audience scores                                 |
+| `films.collect`    | `films.facts`, `films.imdb` and `films.rt` in 1 run                                              | `data/films/ratings.tsv`                                                        |
+| `films.score`      | the ratings file                                                                                 | `data/films/scores.tsv`                                                         |
+| `films.render`     | the scores file                                                                                  | `torrent_films.md`                                                              |
+| `docx`             | a paper folder with `cover.md`, `references.md` and the section files under `sections/`          | a `.docx` file, a `.pdf` file and 1 png file per page                           |
+| `xlsx`             | csv or tsv files                                                                                 | 1 workbook with 1 sheet per file                                                |
+| `slides`           | a slide plan, a Python file that holds `slides`, a list with 1 dict per slide                    | a `.pptx` deck                                                                  |
+| `pictures chart`   | a chart plan, a Python file that holds `charts`, a chart dict or a list of chart dicts           | 1 png file with 1 panel per chart                                               |
+| `pictures fit`     | a picture and a box of pixels                                                                    | the same picture scaled down into the box                                       |
+| `pictures extract` | a `.pptx` deck and slide numbers                                                                 | 1 file per embedded picture of the given slides                                 |
+| `pictures diagram` | a PlantUML source file                                                                           | a png file                                                                      |
 
 `clean` takes `--cache-root` with another parent folder of the cache. `guard` takes `--progress-dir` with the folder of the progress logs and `--active` with the log file names to watch.
 
@@ -235,6 +239,8 @@ The docs pipeline turns a paper folder into a Word document. The folder holds `c
 The workbook pipeline turns csv or tsv files into 1 workbook with 1 sheet per file. A sheet carries the name of its file, a bold header row with a fill color, a frozen header row and a column width that fits the longest cell. A cell that holds an integer or a decimal becomes a number. `--out` names the workbook file, `tables.xlsx` beside the first file by default.
 
 `slides` turns a slide plan into a `.pptx` deck with black slides in the Inter font. The plan is a Python file that holds `slides`, a list with 1 dict per slide. A slide holds `kind`, `title` and the content of its kind: `title`, `section`, `bullets`, `columns`, `table` and `picture`. The plan is checked before the first slide is built, a bad slide exits 2 and names the slide, and a missing picture exits 1 and names the path.
+
+`pictures chart` draws the bar and line charts of a plan module into 1 png file, with 1 panel per chart. A chart holds `kind`, `title`, `labels`, `series` and an optional `ylabel`, and a series holds `name` and `values`. `pictures fit` scales a picture down until it fits inside the box of `--width` and an optional `--height`, keeps its ratio and never scales up. `pictures extract` writes the embedded pictures of the slides that `--slide` names into `--out-dir`, 1 file per picture, named after the deck, the slide and the position of the picture on the slide. `pictures diagram` renders a PlantUML source into a png file with the `plantuml` binary, and a missing binary stops the command with a line that names it.
 
 The tests of the package run with `uv run --project pipelines python -B -m unittest discover -s tests -t .` from the repository root.
 
