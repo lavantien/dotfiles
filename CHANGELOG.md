@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file, newest first. One short line per release states what happened, with no detail enumeration, the commit history carries the detail. Versioning is major.minor. Unreleased work is written under an `## [Unreleased]` heading that is renamed to the version and date at release time.
 
-## [Unreleased]
+## [6.18] - 2027-01-02
+
+`pipelines/` is a Python package of command line pipelines that run through uv. The notebook pipeline builds a notebook from a cell plan and runs it in place with answers from a text file. The film pipeline reads a catalog of 300 rows in 5 tsv files, collects the facts from Wikidata, the ratings from the IMDb ratings dataset and the scores from the Rotten Tomatoes pages, scores each title with `torrent_score = IMDb rating x (RT / 100) ^ 0.25`, and writes the titles at 6.35 or more to `torrent_films.md` at the repository root. The `guard` command reads the provider quota, the memory of the project processes and the progress logs, and `clean` deletes the cache folder. The readme describes the commands under Pipelines.
 
 The dotfiles serve Claude Code only. OpenCode is retired. The platform templates under `.config/opencode` are gone, and deploy no longer merges MCP servers into `~/.config/opencode/opencode.json`. Bootstrap no longer installs the OpenCode CLI and the context7 and playwright npm packages it consumed. The update-all scripts no longer update OpenCode. Repomix is removed with it. Bootstrap no longer installs its npm package. The Claude settings template no longer enables its 3 plugins. The retired keys file deletes their entries from the live settings. The files scripts/deploy.ps1, scripts/deploy.sh, lib/json-merge.sh, scripts/uninstall.sh, scripts/update-all.sh, tests/lifecycle.bats, bootstrap.ps1, bootstrap.sh, lib/common.ps1, and the 3 bootstrap platform files carry no comments.
 
