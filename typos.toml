@@ -4,6 +4,7 @@ nd = "nd"
 som = "som"
 Nirvanna = "Nirvanna"
 nirvanna = "nirvanna"
+TME = "TME"
 
 [default.extend-identifiers]
 noice = "noice"
