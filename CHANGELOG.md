@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file, newest first. One short line per release states what happened, with no detail enumeration, the commit history carries the detail. Versioning is major.minor. Unreleased work is written under an `## [Unreleased]` heading that is renamed to the version and date at release time.
 
-## [Unreleased]
+## [6.19] - 2027-01-02
 
 The `docx` pipeline turns a paper folder into a Word document with a cover, a table of contents, numbered citations, a reference list, figures, tables and code listings, the `xlsx` pipeline turns csv and tsv files into a workbook with 1 sheet per file, the `slides` pipeline builds a 16:9 deck from a slide plan, the `pictures` pipeline draws charts, fits pictures into a box, extracts the pictures of a deck and renders PlantUML diagrams, and the `pdf` pipeline turns a Word file into a pdf, builds handouts from markdown and prints a notebook into a pdf.
 
