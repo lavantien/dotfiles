@@ -1,6 +1,7 @@
 import argparse
 import re
 import sys
+import unicodedata
 from calendar import monthrange
 from collections import Counter
 from collections.abc import Callable
@@ -11,6 +12,10 @@ from pathlib import Path
 from pipelines import trace
 from pipelines.config import EXIT_FAIL, EXIT_OK, READ_ENCODING, WRITE_ENCODING
 from pipelines.config import films as config
+
+CAUSE_FORMAT = "the {column} cell holds a format character such as a byte order mark or a zero width space"
+FORMAT_CATEGORY = "Cf"
+UNICODE_FORM = "NFC"
 
 
 class TableError(Exception):
@@ -51,6 +56,8 @@ def run(
             fail(name, f"file={error.file}{where} cause={cause}")
     except config.FETCH_ERRORS as error:
         fail(name, f"{type(error).__name__}: {error}")
+    except Exception as error:
+        fail(name, f"error={type(error).__name__}: {error}")
     else:
         trace.emit(config.PREFIX, trace.EXIT, name, detail)
         return EXIT_OK
@@ -83,7 +90,7 @@ def parse_table(path: Path, header: tuple[str, ...]) -> list[tuple[int, list[str
         if not line:
             continue
         try:
-            cells = line.decode(READ_ENCODING).split(config.TAB)
+            cells = line.decode(READ_ENCODING if not started else WRITE_ENCODING).split(config.TAB)
         except UnicodeDecodeError:
             numbers.append(number)
             causes.append(config.CAUSE_LINE_UTF8)
@@ -133,20 +140,28 @@ def group_of(text: str) -> config.Group | None:
         return None
 
 
+def title_key(text: str) -> str:
+    folded = unicodedata.normalize(UNICODE_FORM, text).casefold()
+    return folded.replace(config.TYPOGRAPHIC_APOSTROPHE, config.STRAIGHT_APOSTROPHE)
+
+
 def released_cause(text: str) -> str:
     match = re.fullmatch(config.RELEASED_PATTERN, text)
     if match is None:
         return config.CAUSE_RELEASED_FORM.format(text=text)
-    year, month, day = (int(part) if part else 0 for part in match.groups())
-    if month == 0 and day == 0:
+    year_text, month_text, day_text = match.groups()
+    year = int(year_text)
+    if month_text is None:
         if year in config.YEAR_ONLY_YEARS:
             return ""
         return config.CAUSE_RELEASED_YEAR.format(text=text)
+    month = int(month_text)
+    day = int(day_text) if day_text is not None else 1
     try:
-        first = date(year, month, day or 1)
+        first = date(year, month, day)
     except ValueError:
         return config.CAUSE_RELEASED_CALENDAR.format(text=text)
-    last = date(year, month, day) if day else date(year, month, monthrange(year, month)[1])
+    last = date(year, month, day) if day_text is not None else date(year, month, monthrange(year, month)[1])
     if first < config.WINDOW_START or last > config.WINDOW_END:
         return config.CAUSE_RELEASED_WINDOW.format(text=text)
     return ""
@@ -186,6 +201,8 @@ def cell_causes(column: str, cell: str) -> list[str]:
         return [config.CAUSE_SPACE.format(column=column)]
     if config.CARRIAGE_RETURN in cell:
         return [config.CAUSE_LINE_BREAK.format(column=column)]
+    if any(unicodedata.category(char) == FORMAT_CATEGORY for char in cell):
+        return [CAUSE_FORMAT.format(column=column)]
     return []
 
 
@@ -194,7 +211,7 @@ def value_causes(row: dict[str, str]) -> list[str]:
     season = row[config.COLUMN_SEASON]
     kind = group_of(group)
     causes = []
-    if not row[config.COLUMN_TITLE]:
+    if not title_key(row[config.COLUMN_TITLE]):
         causes.append(config.CAUSE_TITLE_EMPTY)
     if kind in config.SERIES_GROUPS:
         causes.extend(season_causes(season, group))
@@ -251,14 +268,15 @@ def load_catalog(folder: Path) -> list[dict[str, str]]:
         for number, cells in lines:
             row = dict(zip(config.CATALOG_HEADER, cells, strict=True))
             row_causes = validate_row(row)
-            key = (row[config.COLUMN_TITLE], row[config.COLUMN_SEASON])
+            title = row[config.COLUMN_TITLE]
+            key = (title_key(title), row[config.COLUMN_SEASON])
             earlier = first_seen.get(key)
             if earlier is not None:
                 row_causes.append(
-                    config.CAUSE_DUPLICATE.format(title=key[0], season=key[1], file=earlier[0], number=earlier[1])
+                    config.CAUSE_DUPLICATE.format(title=title, season=key[1], file=earlier[0], number=earlier[1])
                 )
             if row_causes:
-                numbers.append(number)
+                numbers.extend([number] * len(row_causes))
                 causes.extend(row_causes)
             else:
                 rows.append(row)

@@ -12,6 +12,8 @@ from pipelines.config import READ_ENCODING
 from pipelines.config import films as config
 from pipelines.films import catalog, facts
 
+CAUSE_SEASON_SCORE = "the season page holds no score block"
+
 
 @dataclass
 class Page:
@@ -80,7 +82,7 @@ def cached_page(path: Path, now: float) -> str | None:
     if not facts.fresh(path, now):
         return None
     try:
-        return path.read_text(encoding=READ_ENCODING)
+        return path.read_bytes().decode(READ_ENCODING, errors=config.REPLACE)
     except OSError:
         return None
 
@@ -130,7 +132,10 @@ def row_scores(scores: list[tuple[int | None, tuple[str, str] | None]]) -> tuple
     critics = [int(pair[0]) for _, pair in found if pair[0]]
     audience = [int(pair[1]) for _, pair in found if pair[1]]
     seasons = config.COMMA.join(f"{season}:{pair[0]}" for season, pair in found if season is not None and pair[0])
-    return mean(critics), mean(audience), seasons, len(found) != len(scores)
+    failed = len(found) != len(scores)
+    if failed and any(season is not None for season, _ in scores):
+        return "", "", seasons, True
+    return mean(critics), mean(audience), seasons, failed
 
 
 def page_jobs(row: dict[str, str]) -> list[tuple[int | None, str]]:
@@ -174,6 +179,12 @@ def score(
         extra = dict.fromkeys(config.RT_EXTRA, "")
         if index in jobs:
             scores = [(season, parse_scores(loaded[url].html)) for season, url in jobs[index]]
+            for season, pair in scores:
+                if season is not None and pair is None:
+                    catalog.fail(
+                        config.STEP_PAGES,
+                        f"title={row[config.COLUMN_TITLE]} season={season} cause={CAUSE_SEASON_SCORE}",
+                    )
             critics, audience, seasons, failed = row_scores(scores)
             extra = dict(zip(config.RT_EXTRA, (critics, audience, seasons), strict=True))
             if failed:

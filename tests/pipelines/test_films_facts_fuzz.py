@@ -3,8 +3,11 @@ import io
 import json
 import random
 import string
+import tempfile
 import unittest
 import urllib.parse
+from pathlib import Path
+from unittest import mock
 
 from pipelines.config import films as config
 from pipelines.films import facts
@@ -92,7 +95,35 @@ BROKEN = (
     ([], "list"),
     ({config.PROP_INSTANCE: [None]}, "NoneType"),
 )
+FACTS_FAIL = (
+    "[films] fail name=films.facts error=AttributeError: '{name}' object has no attribute 'get'\n"
+    "[films] exit name=films.facts fail code=1\n"
+)
+FACTS_EXIT_FAIL = 1
 FILLED = (config.COLUMN_IMDB, config.COLUMN_RT)
+
+
+def catalog_bytes(cells: dict[str, str]) -> bytes:
+    header = config.TAB.join(config.CATALOG_HEADER)
+    row = config.TAB.join(cells[column] for column in config.CATALOG_HEADER)
+    return (header + config.NEWLINE + row + config.NEWLINE).encode(UTF8)
+
+
+def run_facts(cells: dict[str, str], item: dict) -> tuple[int, str, bool]:
+    out, errors = io.StringIO(), io.StringIO()
+    with tempfile.TemporaryDirectory() as name:
+        root = Path(name)
+        folder = root / "catalog"
+        folder.mkdir()
+        (folder / "a.tsv").write_bytes(catalog_bytes(cells))
+        target = root / "facts.tsv"
+        with (
+            mock.patch.object(facts, "fetch", lambda url: answer({"Q1": item})),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(errors),
+        ):
+            code = facts.main(["--catalog", str(folder), "--out", str(target)])
+        return code, errors.getvalue(), target.exists()
 
 
 def junk(rng: random.Random, top: int) -> str:
@@ -352,12 +383,28 @@ class BrokenShapes(unittest.TestCase):
                     " +2025-07-11T00:00:00Z\n",
                 )
 
-    def test_a_broken_api_shape_raises_attribute_error(self):
-        cells = {config.COLUMN_GROUP: config.Group.FILM.value, config.COLUMN_RELEASED: "2025-06-20"}
+    def test_a_broken_api_shape_ends_the_command_with_a_fail_line_and_exit_1(self):
+        title = "Sun (2025 film)"
+        cells: dict[str, str] = dict.fromkeys(config.CATALOG_HEADER, "")
+        cells.update(
+            {
+                config.COLUMN_TITLE: "Sun",
+                config.COLUMN_GROUP: config.Group.FILM.value,
+                config.COLUMN_RELEASED: "2025-06-20",
+                config.COLUMN_OUTLET: "Studio",
+                config.COLUMN_WIKI: title,
+                config.COLUMN_STATUS: config.Status.OK,
+            }
+        )
         for claims, name in BROKEN:
             with self.subTest(claims=claims):
-                with self.assertRaisesRegex(AttributeError, f"'{name}' object has no attribute 'get'"):
-                    facts.class_cause({config.KEY_ID: "Q1", config.KEY_CLAIMS: claims}, cells, facts.Classes())
+                item = {
+                    config.KEY_ID: "Q1",
+                    config.KEY_CLAIMS: claims,
+                    config.KEY_SITELINKS: {config.WIKIDATA_SITE: {config.KEY_TITLE: title}},
+                }
+                code, errors, written = run_facts(cells, item)
+                self.assertEqual((code, errors, written), (FACTS_EXIT_FAIL, FACTS_FAIL.format(name=name), False))
 
     def test_a_batch_of_only_empty_titles_sends_no_request(self):
         asked = []

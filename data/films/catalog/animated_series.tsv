@@ -1,67 +1,85 @@
 title	season	group	released	outlet	tag	wiki	imdb	rt	source	status	note
-Harley Quinn	5	animated_series	2025-01-16	Max		Harley Quinn (TV series)			https://en.wikipedia.org/wiki/Harley_Quinn_(TV_series)	ok	
+Harley Quinn	5	animated_series	2025-01-16	Max	Superhero Black Comedy	Harley Quinn (TV series)			https://en.wikipedia.org/wiki/Harley_Quinn_(TV_series)	ok	
 Castlevania: Nocturne	2	animated_series	2025-01-16	Netflix		Castlevania: Nocturne		castlevania_nocturne	https://en.wikipedia.org/wiki/Castlevania%3A_Nocturne	ok	
-Your Friendly Neighborhood Spider-Man	1	animated_series	2025-01-29	Disney+		Your Friendly Neighborhood Spider-Man		your_friendly_neighborhood_spider_man	https://en.wikipedia.org/wiki/Your_Friendly_Neighborhood_Spider-Man	ok	
-Common Side Effects	1	animated_series	2025-02-02	Adult Swim		Common Side Effects			https://en.wikipedia.org/wiki/Common_Side_Effects	ok	
-Invincible	3	animated_series	2025-02-06	Prime Video		Invincible (TV series)			https://en.wikipedia.org/wiki/Invincible_(TV_series)	ok	
-Wolf King	1	animated_series	2025-03	Netflix		Wolf King		wolf_king	https://en.wikipedia.org/wiki/Wolf_King	ok	
-Wolf King	2	animated_series	2025-09	Netflix		Wolf King		wolf_king	https://en.wikipedia.org/wiki/Wolf_King	ok	
-Devil May Cry	1	animated_series	2025-04-03	Netflix / Studio Mir		Devil May Cry (TV series)			https://en.wikipedia.org/wiki/Devil_May_Cry_(TV_series)	ok	
-Jurassic World: Chaos Theory	3	animated_series	2025-04-03	Netflix		Jurassic World: Chaos Theory			https://en.wikipedia.org/wiki/Jurassic_World%3A_Chaos_Theory	ok	
-Jurassic World: Chaos Theory	4	animated_series	2025-11-20	Netflix		Jurassic World: Chaos Theory			https://en.wikipedia.org/wiki/Jurassic_World%3A_Chaos_Theory	ok	
-Iyanu	1	animated_series	2025-04-05	Cartoon Network / Max		Iyanu		iyanu	https://en.wikipedia.org/wiki/Iyanu	ok	
-Iyanu: The Age of Wonders		animated_film	2025-08-30	Cartoon Network / Max	Superhero Fantasy		tt36986694		https://en.wikipedia.org/wiki/Iyanu	ok	
-WondLa	2	animated_series	2025-04-25	Apple TV		WondLa (TV series)		wondla	https://en.wikipedia.org/wiki/WondLa_(TV_series)	ok	
-WondLa	3	animated_series	2025-11-26	Apple TV		WondLa (TV series)		wondla	https://en.wikipedia.org/wiki/WondLa_(TV_series)	ok	
-Star Wars: Tales of the Underworld	1	animated_series	2025-05-04	Disney+		Star Wars: Tales of the Underworld			https://en.wikipedia.org/wiki/Star_Wars%3A_Tales_of_the_Underworld	ok	
-Blood of Zeus	3	animated_series	2025-05	Netflix		Blood of Zeus			https://en.wikipedia.org/wiki/Blood_of_Zeus	ok	
-Love, Death & Robots	4	animated_series	2025-05	Netflix		Love, Death & Robots			https://en.wikipedia.org/wiki/Love,_Death_%26_Robots	ok	
-Rick and Morty	8	animated_series	2025-05-25	Adult Swim		Rick and Morty			https://en.wikipedia.org/wiki/Rick_and_Morty	ok	
-The Second Best Hospital in the Galaxy	2	animated_series	2025-05-27	Prime Video		The Second Best Hospital in the Galaxy			https://en.wikipedia.org/wiki/The_Second_Best_Hospital_in_the_Galaxy	ok	
-Eyes of Wakanda	1	animated_series	2025-08-01	Disney+		Eyes of Wakanda			https://en.wikipedia.org/wiki/Eyes_of_Wakanda	ok	
-Futurama	13	animated_series	2025-09-15	Hulu		Futurama			https://en.wikipedia.org/wiki/Futurama	ok	
-Haunted Hotel	1	animated_series	2025-09-19	Netflix		Haunted Hotel			https://en.wikipedia.org/wiki/Haunted_Hotel	ok	
-Marvel Zombies	1	animated_series	2025-09-24	Disney+		Marvel Zombies (TV series)			https://en.wikipedia.org/wiki/Marvel_Zombies_(TV_series)	ok	
-Krapopolis	3	animated_series	2025-09	Fox		Krapopolis			https://en.wikipedia.org/wiki/Krapopolis	ok	
-The Sisters Grimm	1	animated_series	2025-10	Apple TV		The Sisters Grimm (TV series)			https://en.wikipedia.org/wiki/The_Sisters_Grimm_(TV_series)	ok	
-Solar Opposites	6	animated_series	2025-10-13	Hulu		Solar Opposites			https://en.wikipedia.org/wiki/Solar_Opposites	ok	
-Adventure Time: Fionna and Cake	2	animated_series	2025-10	HBO Max		Adventure Time: Fionna and Cake			https://en.wikipedia.org/wiki/Adventure_Time%3A_Fionna_and_Cake	ok	
-Hazbin Hotel	2	animated_series	2025-10-29	Prime Video		Hazbin Hotel			https://en.wikipedia.org/wiki/Hazbin_Hotel	ok	
-Bat-Fam	1	animated_series	2025-11-10	Prime Video		Bat-Fam			https://en.wikipedia.org/wiki/Bat-Fam	ok	
-The Mighty Nein	1	animated_series	2025-11-19	Prime Video		The Mighty Nein			https://en.wikipedia.org/wiki/The_Mighty_Nein	ok	
-Tomb Raider: The Legend of Lara Croft	2	animated_series	2025-12-11	Netflix		Tomb Raider: The Legend of Lara Croft			https://en.wikipedia.org/wiki/Tomb_Raider%3A_The_Legend_of_Lara_Croft	ok	
-Tales of the Teenage Mutant Ninja Turtles	2	animated_series	2025-12-12	Paramount+		Tales of the Teenage Mutant Ninja Turtles (TV series)			https://en.wikipedia.org/wiki/Tales_of_the_Teenage_Mutant_Ninja_Turtles_(TV_series)	ok	
+Your Friendly Neighborhood Spider-Man	1	animated_series	2025-01-29	Disney+	Superhero Action Adventure	Your Friendly Neighborhood Spider-Man		your_friendly_neighborhood_spider_man	https://en.wikipedia.org/wiki/Your_Friendly_Neighborhood_Spider-Man	ok	
+Common Side Effects	1	animated_series	2025-02-02	Adult Swim	Black Comedy Conspiracy Thriller	Common Side Effects			https://en.wikipedia.org/wiki/Common_Side_Effects	ok	
+Invincible	3	animated_series	2025-02-06	Prime Video	Superhero Science Fantasy Action	Invincible (TV series)			https://en.wikipedia.org/wiki/Invincible_(TV_series)	ok	
+Wolf King	1	animated_series	2025-03-20	Netflix	Epic Fantasy Adventure	Wolf King		wolf_king	https://en.wikipedia.org/wiki/Wolf_King	ok	
+Wolf King	2	animated_series	2025-09-11	Netflix	Epic Fantasy Adventure	Wolf King		wolf_king	https://en.wikipedia.org/wiki/Wolf_King	ok	
+Devil May Cry	1	animated_series	2025-04-03	Netflix / Studio Mir	Science Fantasy Action Horror	Devil May Cry (TV series)			https://en.wikipedia.org/wiki/Devil_May_Cry_(TV_series)	ok	
+Jurassic World: Chaos Theory	3	animated_series	2025-04-03	Netflix	Sci-Fi Action Conspiracy	Jurassic World: Chaos Theory			https://en.wikipedia.org/wiki/Jurassic_World%3A_Chaos_Theory	ok	
+Jurassic World: Chaos Theory	4	animated_series	2025-11-20	Netflix	Sci-Fi Action Conspiracy	Jurassic World: Chaos Theory			https://en.wikipedia.org/wiki/Jurassic_World%3A_Chaos_Theory	ok	
+Iyanu	1	animated_series	2025-04-05	Cartoon Network / Max	Superhero Fantasy	Iyanu		iyanu	https://en.wikipedia.org/wiki/Iyanu	ok	
+WondLa	2	animated_series	2025-04-25	Apple TV	Post-Apocalyptic Sci-Fi Fantasy	WondLa (TV series)		wondla	https://en.wikipedia.org/wiki/WondLa_(TV_series)	ok	
+WondLa	3	animated_series	2025-11-26	Apple TV	Post-Apocalyptic Sci-Fi Fantasy	WondLa (TV series)		wondla	https://en.wikipedia.org/wiki/WondLa_(TV_series)	ok	
+Star Wars: Tales of the Underworld	1	animated_series	2025-05-04	Disney+	Sci-Fi Action Anthology	Star Wars Tales (TV anthology)			https://en.wikipedia.org/wiki/Star_Wars%3A_Tales_of_the_Underworld	ok	
+Blood of Zeus	3	animated_series	2025-05-08	Netflix	Fantasy Action Adventure	Blood of Zeus			https://en.wikipedia.org/wiki/Blood_of_Zeus	ok	
+Love, Death & Robots	4	animated_series	2025-05-15	Netflix	Adult Science Fantasy Anthology	Love, Death & Robots			https://en.wikipedia.org/wiki/Love,_Death_%26_Robots	ok	
+Rick and Morty	8	animated_series	2025-05-25	Adult Swim	Sci-Fi Comedy Sitcom	Rick and Morty			https://en.wikipedia.org/wiki/Rick_and_Morty	ok	
+The Second Best Hospital in the Galaxy	2	animated_series	2025-05-27	Prime Video	Sci-Fi Medical Comedy	The Second Best Hospital in the Galaxy			https://en.wikipedia.org/wiki/The_Second_Best_Hospital_in_the_Galaxy	ok	
+Eyes of Wakanda	1	animated_series	2025-08-01	Disney+	Superhero Sci-Fi Anthology	Eyes of Wakanda			https://en.wikipedia.org/wiki/Eyes_of_Wakanda	ok	
+Futurama	13	animated_series	2025-09-15	Hulu	Sci-Fi Comedy Sitcom	Futurama			https://en.wikipedia.org/wiki/Futurama	ok	
+Haunted Hotel	1	animated_series	2025-09-19	Netflix	Supernatural Horror Comedy	Haunted Hotel			https://en.wikipedia.org/wiki/Haunted_Hotel	ok	
+Marvel Zombies	1	animated_series	2025-09-24	Disney+	Superhero Zombie Horror	Marvel Zombies (TV series)			https://en.wikipedia.org/wiki/Marvel_Zombies_(TV_series)	ok	
+Krapopolis	3	animated_series	2025-09-28	Fox	Fantasy Comedy Sitcom	Krapopolis			https://en.wikipedia.org/wiki/Krapopolis	ok	
+The Sisters Grimm	1	animated_series	2025-10-03	Apple TV	Fantasy Adventure Mystery	The Sisters Grimm (TV series)			https://en.wikipedia.org/wiki/The_Sisters_Grimm_(TV_series)	ok	
+Solar Opposites	6	animated_series	2025-10-13	Hulu	Sci-Fi Sitcom	Solar Opposites			https://en.wikipedia.org/wiki/Solar_Opposites	ok	
+Adventure Time: Fionna and Cake	2	animated_series	2025-10-23	HBO Max	Action Adventure Comedy	Adventure Time: Fionna and Cake			https://en.wikipedia.org/wiki/Adventure_Time%3A_Fionna_and_Cake	ok	
+Hazbin Hotel	2	animated_series	2025-10-29	Prime Video	Fantasy Musical Black Comedy	Hazbin Hotel			https://en.wikipedia.org/wiki/Hazbin_Hotel	ok	
+Bat-Fam	1	animated_series	2025-11-10	Prime Video	Superhero Comedy Sitcom	Bat-Fam			https://en.wikipedia.org/wiki/Bat-Fam	ok	
+The Mighty Nein	1	animated_series	2025-11-19	Prime Video	Fantasy Action Comedy	The Mighty Nein			https://en.wikipedia.org/wiki/The_Mighty_Nein	ok	
+Tomb Raider: The Legend of Lara Croft	2	animated_series	2025-12-11	Netflix	Action Adventure	Tomb Raider: The Legend of Lara Croft			https://en.wikipedia.org/wiki/Tomb_Raider%3A_The_Legend_of_Lara_Croft	ok	
+Tales of the Teenage Mutant Ninja Turtles	2	animated_series	2025-12-12	Paramount+	Sci-Fi Superhero	Tales of the Teenage Mutant Ninja Turtles (TV series)			https://en.wikipedia.org/wiki/Tales_of_the_Teenage_Mutant_Ninja_Turtles_(TV_series)	ok	
 The Elephant	1	animated_series	2025-12-19	Adult Swim / HBO Max		Adult Swim's The Elephant			https://en.wikipedia.org/wiki/Adult_Swim's_The_Elephant	out	an experimental animated special per Wikipedia and a comedy per Rotten Tomatoes, no source names science fiction or fantasy
-Primal	3	animated_series	2026-01-11	Adult Swim		Primal (TV series)			https://en.wikipedia.org/wiki/Primal_(TV_series)	ok	
-Invincible	4	animated_series	2026-03-18	Prime Video		Invincible (TV series)			https://en.wikipedia.org/wiki/Invincible_(TV_series)	ok	
-Star Wars: Maul – Shadow Lord	1	animated_series	2026-04-06	Disney+		Star Wars: Maul – Shadow Lord			https://en.wikipedia.org/wiki/Star_Wars%3A_Maul_%E2%80%93_Shadow_Lord	ok	
-Stranger Things: Tales from ’85	1	animated_series	2026-04-23	Netflix		Stranger Things: Tales from '85			https://en.wikipedia.org/wiki/Stranger_Things%3A_Tales_from_'85	ok	
-Stranger Things: Tales from ’85	2	animated_series	2026-09-17	Netflix		Stranger Things: Tales from '85			https://en.wikipedia.org/wiki/Stranger_Things%3A_Tales_from_'85	ok	
+Primal	3	animated_series	2026-01-11	Adult Swim	Fantasy Action Horror	Primal (TV series)			https://en.wikipedia.org/wiki/Primal_(TV_series)	ok	
+Invincible	4	animated_series	2026-03-18	Prime Video	Superhero Science Fantasy Action	Invincible (TV series)			https://en.wikipedia.org/wiki/Invincible_(TV_series)	ok	
+Star Wars: Maul – Shadow Lord	1	animated_series	2026-04-06	Disney+	Sci-Fi Action Adventure	Star Wars: Maul – Shadow Lord			https://en.wikipedia.org/wiki/Star_Wars%3A_Maul_%E2%80%93_Shadow_Lord	ok	
+Stranger Things: Tales from ’85	1	animated_series	2026-04-23	Netflix	Sci-Fi Horror Comedy	Stranger Things: Tales from '85			https://en.wikipedia.org/wiki/Stranger_Things%3A_Tales_from_'85	ok	
+Stranger Things: Tales from ’85	2	animated_series	2026-09-17	Netflix	Sci-Fi Horror Comedy	Stranger Things: Tales from '85			https://en.wikipedia.org/wiki/Stranger_Things%3A_Tales_from_'85	ok	
 My Brother the Minotaur	1	animated_series	2026-04-24	Apple TV			tt40822983	my_brother_the_minotaur		ok	
-Devil May Cry	2	animated_series	2026-05-12	Netflix		Devil May Cry (TV series)			https://en.wikipedia.org/wiki/Devil_May_Cry_(TV_series)	ok	
-Rick and Morty	9	animated_series	2026-05-24	Adult Swim		Rick and Morty			https://en.wikipedia.org/wiki/Rick_and_Morty	ok	
-The Legend of Vox Machina	4	animated_series	2026-06-03	Prime Video		The Legend of Vox Machina			https://en.wikipedia.org/wiki/The_Legend_of_Vox_Machina	ok	
-Among Us	1	animated_series	2026-06-05	Paramount+		Among Us (TV series)			https://en.wikipedia.org/wiki/Among_Us_(TV_series)	ok	
-Dragon Striker	1	animated_series	2026-06-09	Disney XD / Disney+		Dragon Striker		dragon_striker	https://en.wikipedia.org/wiki/Dragon_Striker	ok	
-My Adventures with Superman	3	animated_series	2026-06-13	Adult Swim / HBO Max		My Adventures with Superman			https://en.wikipedia.org/wiki/My_Adventures_with_Superman	ok	
-X-Men ’97	2	animated_series	2026-07-01	Disney+		X-Men '97			https://en.wikipedia.org/wiki/X-Men_'97	ok	
-President Curtis	1	animated_series	2026-07-26	Adult Swim		President Curtis (TV series)			https://en.wikipedia.org/wiki/President_Curtis_(TV_series)	ok	
-Batman: Caped Crusader	2	animated_series	2026-07-31	Prime Video		Batman: Caped Crusader			https://en.wikipedia.org/wiki/Batman%3A_Caped_Crusader	ok	
-Futurama	14	animated_series	2026-08-03	Hulu		Futurama			https://en.wikipedia.org/wiki/Futurama	ok	
-Golden Axe	1	animated_series	2026-09-16	Paramount+		Golden Axe (TV series)			https://en.wikipedia.org/wiki/Golden_Axe_(TV_series)	ok	
-Get Jiro!	1	animated_series	2026-10-04	Adult Swim / HBO Max		Get Jiro	tt33406999	get_jiro	https://en.wikipedia.org/wiki/Get_Jiro	ok	
-Adventure Time: Side Quests	1	animated_series	2026-06-29	Disney+ / Hulu		Adventure Time: Side Quests		adventure_time_side_quests	https://en.wikipedia.org/wiki/Adventure_Time%3A_Side_Quests	ok	
-Adventure Time: Side Quests	2	animated_series	2026-10-02	Disney+ / Hulu		Adventure Time: Side Quests		adventure_time_side_quests	https://en.wikipedia.org/wiki/Adventure_Time%3A_Side_Quests	ok	
-Avatar: Seven Havens	1	animated_series	2026-10-09	Paramount+		Avatar: Seven Havens		avatar_seven_havens	https://en.wikipedia.org/wiki/Avatar%3A_Seven_Havens	ok	
-Helluva Boss	3	animated_series	2026-10-14	Prime Video		Helluva Boss		helluva_boss	https://en.wikipedia.org/wiki/Helluva_Boss	ok	
-Bass X Machina	1	animated_series	2026-11-03	Netflix		Bass X Machina		bass_x_machina	https://en.wikipedia.org/wiki/Bass_X_Machina	ok	
-Ted: The Animated Series	1	animated_series	2026-12-17	Peacock		Ted: The Animated Series		ted_the_animated_series	https://en.wikipedia.org/wiki/Ted%3A_The_Animated_Series	ok	
+Devil May Cry	2	animated_series	2026-05-12	Netflix	Science Fantasy Action Horror	Devil May Cry (TV series)			https://en.wikipedia.org/wiki/Devil_May_Cry_(TV_series)	ok	
+Rick and Morty	9	animated_series	2026-05-24	Adult Swim	Sci-Fi Comedy Sitcom	Rick and Morty			https://en.wikipedia.org/wiki/Rick_and_Morty	ok	
+The Legend of Vox Machina	4	animated_series	2026-06-03	Prime Video	Fantasy Action Comedy	The Legend of Vox Machina			https://en.wikipedia.org/wiki/The_Legend_of_Vox_Machina	ok	
+Among Us	1	animated_series	2026-06-05	Paramount+	Sci-Fi Murder Mystery Comedy	Among Us (TV series)			https://en.wikipedia.org/wiki/Among_Us_(TV_series)	ok	
+Dragon Striker	1	animated_series	2026-06-09	Disney XD / Disney+	Epic Sports Fantasy	Dragon Striker		dragon_striker	https://en.wikipedia.org/wiki/Dragon_Striker	ok	
+My Adventures with Superman	3	animated_series	2026-06-13	Adult Swim / HBO Max	Superhero Sci-Fi Romantic Comedy	My Adventures with Superman			https://en.wikipedia.org/wiki/My_Adventures_with_Superman	ok	
+X-Men ’97	2	animated_series	2026-07-01	Disney+	Superhero Sci-Fi Action	X-Men '97			https://en.wikipedia.org/wiki/X-Men_'97	ok	
+President Curtis	1	animated_series	2026-07-26	Adult Swim	Sci-Fi Satire Animated Sitcom	President Curtis (TV series)			https://en.wikipedia.org/wiki/President_Curtis_(TV_series)	ok	
+Batman: Caped Crusader	2	animated_series	2026-07-31	Prime Video	Superhero Detective Noir	Batman: Caped Crusader			https://en.wikipedia.org/wiki/Batman%3A_Caped_Crusader	ok	
+Futurama	14	animated_series	2026-08-03	Hulu	Sci-Fi Comedy Sitcom	Futurama			https://en.wikipedia.org/wiki/Futurama	ok	
+Golden Axe	1	animated_series	2026-09-16	Paramount+	Fantasy Action Black Comedy	Golden Axe (TV series)			https://en.wikipedia.org/wiki/Golden_Axe_(TV_series)	ok	
+Get Jiro!	1	animated_series	2026-10-04	Adult Swim / HBO Max	Post-Apocalyptic Crime Thriller	Get Jiro	tt33406999	get_jiro	https://en.wikipedia.org/wiki/Get_Jiro	ok	
+Adventure Time: Side Quests	1	animated_series	2026-06-29	Disney+ / Hulu	Science Fantasy Adventure	Adventure Time: Side Quests		adventure_time_side_quests	https://en.wikipedia.org/wiki/Adventure_Time%3A_Side_Quests	ok	
+Adventure Time: Side Quests	2	animated_series	2026-10-02	Disney+ / Hulu	Science Fantasy Adventure	Adventure Time: Side Quests		adventure_time_side_quests	https://en.wikipedia.org/wiki/Adventure_Time%3A_Side_Quests	ok	
+Avatar: Seven Havens	1	animated_series	2026-10-09	Paramount+	Post-Apocalyptic Fantasy Mystery	Avatar: Seven Havens		avatar_seven_havens	https://en.wikipedia.org/wiki/Avatar%3A_Seven_Havens	ok	
+Helluva Boss	3	animated_series	2026-10-14	Prime Video	Fantasy Musical Black Comedy	Helluva Boss		helluva_boss	https://en.wikipedia.org/wiki/Helluva_Boss	ok	
+Bass X Machina	1	animated_series	2026-11-03	Netflix	Steampunk Sci-Fi Western	Bass X Machina		bass_x_machina	https://en.wikipedia.org/wiki/Bass_X_Machina	ok	
+Ted: The Animated Series	1	animated_series	2026-12-17	Peacock	Stoner Buddy Comedy Sitcom	Ted: The Animated Series		ted_the_animated_series	https://en.wikipedia.org/wiki/Ted%3A_The_Animated_Series	ok	
 Lazarus	1	animated_series	2025-04-05	Adult Swim	Sci-Fi Action	Lazarus (Japanese TV series)			https://en.wikipedia.org/wiki/Lazarus_(Japanese_TV_series)	out	a Japanese anime series by MAPPA and Shinichiro Watanabe, Adult Swim only co-produced and dubbed it
 Apocalypse Hotel	1	animated_series	2025-04		Post-Apocalyptic Sci-Fi	Apocalypse Hotel			https://en.wikipedia.org/wiki/Apocalypse_Hotel	out	a Japanese anime series by CygamesPictures
-Moonrise	1	animated_series	2025-04-10	Netflix	Space Sci-Fi	Moonrise			https://en.wikipedia.org/wiki/Moonrise	out	a Japanese anime series by WIT Studio for Netflix
-Takopi’s Original Sin	1	animated_series	2025-06-28	Netflix	Sci-Fi Psychological Drama					out	a Japanese original net animation, no English Wikipedia article
-Leviathan	1	animated_series	2025-07-10	Netflix	Alt-History Biopunk / Steampunk	Leviathan			https://en.wikipedia.org/wiki/Leviathan	out	a Japanese anime series by Studio Orange for Netflix
+Moonrise	1	animated_series	2025-04-10	Netflix	Space Sci-Fi	Moonrise (TV series)			https://en.wikipedia.org/wiki/Moonrise	out	a Japanese anime series by WIT Studio for Netflix
+Takopi’s Original Sin	1	animated_series	2025-06-28	Netflix	Sci-Fi Psychological Drama					out	a Japanese original net animation, the catalog covers Japanese animated films only
+Leviathan	1	animated_series	2025-07-10	Netflix	Alt-History Biopunk / Steampunk	Leviathan (TV series)			https://en.wikipedia.org/wiki/Leviathan	out	a Japanese anime series by Studio Orange for Netflix
 Dusk Beyond the End of the World	1	animated_series	2025		Post-Apocalyptic Sci-Fi	Dusk Beyond the End of the World			https://en.wikipedia.org/wiki/Dusk_Beyond_the_End_of_the_World	out	a Japanese anime series by P.A. Works
-Star Wars: Visions Presents – The Ninth Jedi	1	animated_series	2026-08-05	Disney+ / Hulu	Standalone Space-Opera Miniseries	Star Wars: Visions Presents			https://en.wikipedia.org/wiki/Star_Wars%3A_Visions_Presents	out	an anime series by Production I.G in Japanese, the catalog covers Japanese animated films only
+Star Wars: Visions Presents – The Ninth Jedi	1	animated_series	2026-08-05	Disney+ / Hulu	Standalone Space-Opera Miniseries	Star Wars: Visions Presents			https://en.wikipedia.org/wiki/Star_Wars%3A_Visions_Presents	out	an anime series made in Japan with Japanese as its first language, the catalog covers Japanese animated films only
 The Ghost in the Shell	1	animated_series	2026	Prime Video	Cyberpunk Sci-Fi (standalone manga adaptation)	The Ghost in the Shell (2026 TV series)			https://en.wikipedia.org/wiki/The_Ghost_in_the_Shell_(2026_TV_series)	out	a Japanese anime series by Science SARU
 Iyanu	2	animated_series	2026-03-21	Cartoon Network / Max	Superhero Fantasy	Iyanu	tt21248022	iyanu	https://en.wikipedia.org/wiki/Iyanu	ok	
+Armorsaurs	1	animated_series	2025-10-13	Disney XD	Live Action and Animated Sci-Fi Action	Armorsaurs	tt38514634		https://en.wikipedia.org/wiki/Armorsaurs	ok	released on Disney+ on 2026-02-18
+Emerald	1	animated_series	2025-09-27	Sky Kids	Children's Fantasy Adventure	Emerald (2025 TV series)	tt38682371		https://en.wikipedia.org/wiki/Emerald_%282025_TV_series%29	ok	
+Rafi the Wishing Wizard	1	animated_series	2026-02-16	CBeebies / BBC iPlayer	Preschool Fantasy Comedy	Rafi the Wishing Wizard			https://en.wikipedia.org/wiki/Rafi_the_Wishing_Wizard	ok	
+Mickey Mouse Clubhouse+	1	animated_series	2025-07-21	Disney Jr. / Disney+	Preschool Fantasy Comedy	Mickey Mouse Clubhouse+	tt28689687	mickey_mouse_clubhouse_2025	https://en.wikipedia.org/wiki/Mickey_Mouse_Clubhouse%2B	ok	
+Mickey Mouse Clubhouse+	2	animated_series	2026-09-30	Disney Jr. / Disney+	Preschool Fantasy Comedy	Mickey Mouse Clubhouse+	tt28689687	mickey_mouse_clubhouse_2025	https://en.wikipedia.org/wiki/Mickey_Mouse_Clubhouse%2B	ok	
+Oh My God… Yes!	1	animated_series	2025-03-10	Adult Swim	Adult Animated Sci-Fi Comedy	Oh My God… Yes!	tt27842369		https://en.wikipedia.org/wiki/Oh_My_God%E2%80%A6_Yes%21	ok	
+Phineas and Ferb	5	animated_series	2025-06-05	Disney Channel / Disney+	Animated Musical Comedy	Phineas and Ferb	tt0852863	phineas_and_ferb	https://en.wikipedia.org/wiki/Phineas_and_Ferb	ok	Wikipedia names the genre science fiction comedy, a sixth season followed in 2026
+Skillsville	1	animated_series	2025-03-03	PBS Kids	Children's Sci-Fi Comedy	Skillsville	tt35512807		https://en.wikipedia.org/wiki/Skillsville	ok	
+StuGo	1	animated_series	2025-01-11	Disney Channel	Animated Sci-Fi Comedy	StuGo	tt28076195		https://en.wikipedia.org/wiki/StuGo	ok	
+Transformers: Cyberworld	1	animated_series	2025-07-12	YouTube	Animated Sci-Fi Web Series	Transformers: Cyberworld	tt36984460		https://en.wikipedia.org/wiki/Transformers%3A_Cyberworld	ok	
+Regular Show: The Lost Tapes	1	animated_series	2026-05-11	Cartoon Network	Science Fantasy Comedy	Regular Show: The Lost Tapes	tt32604054	regular_show_the_lost_tapes	https://en.wikipedia.org/wiki/Regular_Show%3A_The_Lost_Tapes	ok	
+Sofia the First: Royal Magic	1	animated_series	2026-05-25	Disney Jr. / Disney+	Preschool Musical Fantasy	Sofia the First: Royal Magic	tt23731346		https://en.wikipedia.org/wiki/Sofia_the_First%3A_Royal_Magic	ok	
+Teeny Mutant Ninja Turtles	1	animated_series	2026-07-24	YouTube (Nick Jr.)	Preschool Sci-Fi Superhero Web Series	Teeny Mutant Ninja Turtles	tt42851271		https://en.wikipedia.org/wiki/Teeny_Mutant_Ninja_Turtles	ok	
+Mickey+ Shorts	1	animated_series	2025-11-10	Disney Jr. / Disney+	Preschool Fantasy Shorts	Mickey+ Shorts			https://en.wikipedia.org/wiki/Mickey%2B_Shorts	ok	short series
+The Doomies	1	animated_series	2026-06-26	Disney+ / Disney Channel	Animated Horror Comedy	The Doomies	tt21057046		https://en.wikipedia.org/wiki/The_Doomies	ok	genre line names horror comedy and supernatural horror only
+Iron Man and His Awesome Friends	1	animated_series	2025-08-11	Disney Jr. / Disney+	Preschool Superhero	Iron Man and His Awesome Friends	tt33997565		https://en.wikipedia.org/wiki/Iron_Man_and_His_Awesome_Friends	ok	genre line names preschool superhero only
+Super Duper Bunny League	1	animated_series	2025-04-19	Nickelodeon	Children's Superhero Comedy	Super Duper Bunny League	tt21063508		https://en.wikipedia.org/wiki/Super_Duper_Bunny_League	ok	genre line names superhero only, first 2 episodes on YouTube on 2025-02-22
+Krypto Saves the Day!	1	animated_series	2025-08-13	Cartoon Network / HBO Max / YouTube Kids	Superhero Shorts	Krypto Saves the Day!	tt37899471		https://en.wikipedia.org/wiki/Krypto_Saves_the_Day%21	ok	genre line names superhero only, short-form series
+Phineas and Ferb	6	animated_series	2026-10-06	Disney Channel / Disney+	Animated Musical Comedy	Phineas and Ferb	tt0852863	phineas_and_ferb	https://en.wikipedia.org/wiki/Phineas_and_Ferb	ok	Wikipedia names the genre science fiction comedy

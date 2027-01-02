@@ -1,5 +1,4 @@
 import contextlib
-import hashlib
 import io
 import os
 import tempfile
@@ -21,6 +20,10 @@ NOW = 1_800_000_000.0
 LIFETIME = 12 * 60 * 60
 BASE = "https://www.rottentomatoes.com"
 OPEN = '<script type="application/json" data-json="reviewsData">'
+OUTSIDE_UTF8 = b"\xff"
+REPLACEMENT = "\ufffd"
+SEASON_CAUSE = "the season page holds no score block"
+DIGEST = "cc48ca25e39c91dce48982c08628e55cea5bede36647cf785c4c40694e9b8606"
 IMDB_HEADER = (
     "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote"
     "\tqid\twiki_match\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes\n"
@@ -184,9 +187,8 @@ class Urls(unittest.TestCase):
                 self.assertEqual(rt.page_url(*arguments), expected)
 
     def test_the_cache_file_is_named_by_the_sha256_of_the_url(self):
-        url = f"{BASE}/m/superman_2025"
-        expected = hashlib.sha256(url.encode("ascii")).hexdigest() + ".html"
-        self.assertEqual(rt.page_path(Path("cache"), url), Path("cache") / expected)
+        found = rt.page_path(Path("cache"), f"{BASE}/m/superman_2025")
+        self.assertEqual(found, Path("cache") / f"{DIGEST}.html")
 
 
 ROWS = [
@@ -267,6 +269,19 @@ class Page(unittest.TestCase):
         loaded = rt.load_page(url, folder, replies, NOW)
         self.assertEqual((loaded.source, loaded.html), (config.SOURCE_FETCHED, page()))
 
+    def test_a_cached_page_with_a_byte_outside_utf8_scores_like_the_fetched_page(self):
+        url = f"{BASE}/m/superman_2025"
+        raw = page(block('"83%"', '"90%"')).encode(UTF8) + OUTSIDE_UTF8
+        cached = cache_folder(self)
+        path = rt.page_path(cached, url)
+        path.write_bytes(raw)
+        stamp(path)
+        from_cache = rt.load_page(url, cached, Replies(), NOW)
+        from_site = rt.load_page(url, cache_folder(self), lambda address: raw, NOW)
+        self.assertEqual((from_cache.source, from_cache.cause, from_cache.cache_error), (config.SOURCE_CACHED, "", ""))
+        self.assertEqual((from_cache.html, rt.parse_scores(from_cache.html)), (page() + REPLACEMENT, ("83", "90")))
+        self.assertEqual(from_cache.html, from_site.html)
+
     def test_a_failed_cache_write_keeps_the_fetched_page_and_reports_the_cause(self):
         folder = cache_folder(self)
         replies = Replies((BASE, page()))
@@ -305,10 +320,12 @@ class Pages(unittest.TestCase):
 
 
 class Score(unittest.TestCase):
-    def score(self, folder: Path, replies: Replies) -> tuple[list[dict[str, str]], rt.Report, str, str]:
+    def score(
+        self, folder: Path, replies: Replies, rows: list[dict[str, str]] = ROWS
+    ) -> tuple[list[dict[str, str]], rt.Report, str, str]:
         out, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
-            scored, report = rt.score(ROWS, folder, 4, replies, NOW)
+            scored, report = rt.score(rows, folder, 4, replies, NOW)
         return scored, report, out.getvalue(), errors.getvalue()
 
     def test_films_take_one_page_and_series_take_the_mean_of_their_seasons(self):
@@ -336,7 +353,9 @@ class Score(unittest.TestCase):
             f"[films] step name=cache folder={folder.as_posix()} purged=0\n{EXPECTED_PAGES_LINE}\n",
         )
         self.assertEqual(
-            errors, f"[films] fail name=pages url={ANDOR_URL} cause=HTTPError: HTTP Error 404: Not Found\n"
+            errors,
+            f"[films] fail name=pages url={ANDOR_URL} cause=HTTPError: HTTP Error 404: Not Found\n"
+            f"[films] fail name=pages title=Andor season=2 cause={SEASON_CAUSE}\n",
         )
         self.assertEqual(
             sorted(replies.urls),
@@ -373,6 +392,30 @@ class Score(unittest.TestCase):
             _, report, _, errors = self.score(folder, replies)
         self.assertEqual(report.cache_errors, 7)
         self.assertEqual(errors.count("cause=OSError: disk full\n"), 7)
+
+    def test_a_season_page_without_a_score_keeps_the_score_cells_empty_and_names_the_season(self):
+        beta = row("Beta", "series", "1,2", "beta|s01,s02")
+        url = f"{BASE}/tv/beta/s02"
+        cases = (
+            ("no block", "<html><body>media</body></html>", "fetched=2 cached=0 missing=0", ""),
+            (
+                "not found",
+                not_found(),
+                "fetched=1 cached=0 missing=1",
+                f"[films] fail name=pages url={url} cause=HTTPError: HTTP Error 404: Not Found\n",
+            ),
+        )
+        for name, answer, counts, page_line in cases:
+            with self.subTest(name=name):
+                folder = cache_folder(self)
+                replies = Replies(("/tv/beta/s01", page(block('"100%"', '"80%"'))), ("/tv/beta/s02", answer))
+                scored, report, printed, errors = self.score(folder, replies, [beta])
+                self.assertEqual(scored, [beta | {"rt_critics": "", "rt_audience": "", "rt_seasons": "1:100"}])
+                self.assertEqual((report.scored, report.empty, report.failed), (0, 1, {0}))
+                self.assertIn(f"[films] step name=pages rows=1 pages=2 {counts} empty=1 no_id=0\n", printed)
+                self.assertEqual(
+                    errors, page_line + f"[films] fail name=pages title=Beta season=2 cause={SEASON_CAUSE}\n"
+                )
 
 
 def run_main(*args: str) -> tuple[int, str, str]:

@@ -2,12 +2,13 @@
 noice = "noice"
 nd = "nd"
 som = "som"
+Nirvanna = "Nirvanna"
+nirvanna = "nirvanna"
 
 [default.extend-identifiers]
 noice = "noice"
 ccontains = "ccontains"
 
-# Historical changelog entries quote the typos they fixed
 [type.changelog]
 extend-glob = ["CHANGELOG.md"]
 
@@ -17,13 +18,11 @@ offical = "offical"
 oudated = "oudated"
 ADDRESSS = "ADDRESSS"
 
-# Readme common prompts are quoted verbatim user prompts
 [type.readme]
 extend-glob = ["README.md"]
 
 [type.readme.extend-words]
 parallely = "parallely"
 
-# Published books corpus mirrors the private corpus, not repo-authored prose
 [files]
 extend-exclude = [".claude/books/**"]

@@ -215,6 +215,13 @@ FORM = "the released cell holds '{}' and needs a date as YYYY-MM-DD, YYYY-MM or 
 CALENDAR = "the released cell holds '{}' and that is not a calendar date"
 WINDOW = "the released cell holds '{}' and the date must fall inside 2025-01-01 to 2026-12-31"
 RT_CAUSE = "the rt cell holds '{}' and needs an id like superman_2025 with an optional |sNN season mapping"
+YEAR = "the released cell holds '{}' and a year alone counts for 2025 or 2026 only"
+FORMAT = "the {} cell holds a format character such as a byte order mark or a zero width space"
+ZERO_WIDTH_SPACE = "\u200b"
+ZERO_WIDTH_JOINER = "\u200d"
+SOFT_HYPHEN = "\u00ad"
+BYTE_ORDER_MARK = "\ufeff"
+COMBINING_ACUTE = "\u0301"
 BAD_ROWS = (
     (edit(FILM, title=""), "the title cell is empty"),
     (edit(FILM, season="1"), "the season cell holds '1' and the group film needs an empty season"),
@@ -253,6 +260,9 @@ BAD_ROWS = (
     (edit(FILM, released="2025-13-01"), CALENDAR.format("2025-13-01")),
     (edit(FILM, released="2025-00-10"), CALENDAR.format("2025-00-10")),
     (edit(FILM, released="2025-02-30"), CALENDAR.format("2025-02-30")),
+    (edit(FILM, released="2025-06-00"), CALENDAR.format("2025-06-00")),
+    (edit(FILM, released="2025-00"), CALENDAR.format("2025-00")),
+    (edit(FILM, released="2025-00-00"), CALENDAR.format("2025-00-00")),
     (edit(FILM, released="2026-02-29"), CALENDAR.format("2026-02-29")),
     (edit(FILM, released="2024"), "the released cell holds '2024' and a year alone counts for 2025 or 2026 only"),
     (edit(FILM, released="2027"), "the released cell holds '2027' and a year alone counts for 2025 or 2026 only"),
@@ -401,6 +411,58 @@ class Rows(unittest.TestCase):
         other = edit(SERIES, season="3", released="2025-03-07")
         rows = catalog.load_catalog(folder_of(self, {"a.tsv": text(SERIES, other)}))
         self.assertEqual([row["season"] for row in rows], ["2", "3"])
+
+    def test_a_twin_of_a_row_by_case_by_apostrophe_or_by_unicode_form_is_a_duplicate(self):
+        lower = edit(FILM, title="superman", released="2025-07-12")
+        straight = edit(SERIES, title="X-Men '97")
+        curly = edit(SERIES, title="X-Men ’97", released="2025-01-18")
+        composed = edit(SERIES, title="Séverance")
+        decomposed = f"Se{COMBINING_ACUTE}verance"
+        cases = (
+            (text(FILM, lower), "superman", "''"),
+            (text(straight, curly), "X-Men ’97", "'2'"),
+            (text(composed, edit(SERIES, title=decomposed, released="2025-01-18")), decomposed, "'2'"),
+        )
+        for content, title, season in cases:
+            with self.subTest(title=title):
+                error = failure(self, {"a.tsv": content})
+                self.assertEqual(error.rows, [3])
+                self.assertEqual(
+                    error.causes,
+                    [f"a row with the title {title} and the season {season} already exists in a.tsv row 2"],
+                )
+
+    def test_a_title_with_a_typographic_apostrophe_loads_and_keeps_its_text(self):
+        title = "Gabby’s Dollhouse"
+        rows = catalog.load_catalog(folder_of(self, {"a.tsv": text(edit(FILM, title=title))}))
+        self.assertEqual([row["title"] for row in rows], [title])
+
+    def test_a_format_character_in_a_cell_is_refused_with_its_column(self):
+        marks = (ZERO_WIDTH_SPACE, ZERO_WIDTH_JOINER, SOFT_HYPHEN, BYTE_ORDER_MARK)
+        for mark in marks:
+            with self.subTest(mark=f"U+{ord(mark):04X}"):
+                error = failure(self, {"a.tsv": text(edit(FILM, title=f"Super{mark}man"))})
+                self.assertEqual((error.rows, error.causes), ([2], [FORMAT.format("title")]))
+
+    def test_a_format_character_in_a_later_column_names_that_column(self):
+        error = failure(self, {"a.tsv": text(edit(FILM, note=f"part two{ZERO_WIDTH_SPACE}of three"))})
+        self.assertEqual((error.rows, error.causes), ([2], [FORMAT.format("note")]))
+
+    def test_a_byte_order_mark_before_a_row_line_is_refused(self):
+        content = (HEADER + BYTE_ORDER_MARK + TAB.join(FILM) + NEWLINE).encode(UTF8)
+        error = failure(self, {"a.tsv": content})
+        self.assertEqual((error.rows, error.causes), ([2], [FORMAT.format("title")]))
+
+    def test_a_year_alone_and_a_year_with_a_month_load(self):
+        for released in ("2025", "2026", "2025-06"):
+            with self.subTest(released=released):
+                rows = catalog.load_catalog(folder_of(self, {"a.tsv": text(edit(FILM, released=released))}))
+                self.assertEqual([row["released"] for row in rows], [released])
+
+    def test_a_row_with_2_causes_carries_its_row_number_once_per_cause(self):
+        error = failure(self, {"a.tsv": text(FILM, edit(FILM, title="Elio", released="2024", outlet=""))})
+        self.assertEqual(error.rows, [3, 3])
+        self.assertEqual(error.causes, [YEAR.format("2024"), "the outlet cell is empty"])
 
     def test_the_catalog_error_is_a_table_error(self):
         self.assertTrue(issubclass(catalog.CatalogError, catalog.TableError))
@@ -568,6 +630,21 @@ class Command(unittest.TestCase):
             "[films] exit name=films.catalog fail code=1\n",
         )
 
+    def test_a_row_with_2_causes_prints_2_fail_lines_and_a_later_row_still_prints(self):
+        twice = edit(FILM, title="Elio", released="2024", outlet="")
+        later = edit(FILM, title="Mickey 17", status="maybe")
+        folder, code, printed, errors = self.command({"a.tsv": text(FILM, twice, later)})
+        self.assertEqual(code, EXIT_FAIL)
+        self.assertEqual(printed, f"[films] entry name=films.catalog argv=--catalog {folder}\n")
+        file = (folder / "a.tsv").as_posix()
+        self.assertEqual(
+            errors,
+            f"[films] fail name=films.catalog file={file} row=3 cause={YEAR.format('2024')}\n"
+            f"[films] fail name=films.catalog file={file} row=3 cause=the outlet cell is empty\n"
+            f"[films] fail name=films.catalog file={file} row=4 cause=the status cell holds 'maybe'"
+            " and needs ok or out\n[films] exit name=films.catalog fail code=1\n",
+        )
+
 
 class Run(unittest.TestCase):
     def run_command(self, work, *args: str) -> tuple[int, str, str]:
@@ -617,6 +694,18 @@ class Run(unittest.TestCase):
         self.assertEqual(code, EXIT_FAIL)
         self.assertEqual(out, "[films] entry name=films.test argv=\n")
         self.assertEqual(errors, "[films] fail name=films.test OSError: down\n" + EXIT_FAIL_LINE)
+
+    def test_run_prints_any_other_exception_of_a_step_and_exits_1(self):
+        def work(options: argparse.Namespace) -> str:
+            raise AttributeError("row has no cell named status")
+
+        code, out, errors = self.run_command(work)
+        self.assertEqual(code, EXIT_FAIL)
+        self.assertEqual(out, "[films] entry name=films.test argv=\n")
+        self.assertEqual(
+            errors,
+            "[films] fail name=films.test error=AttributeError: row has no cell named status\n" + EXIT_FAIL_LINE,
+        )
 
     def test_run_leaves_a_usage_error_to_argparse(self):
         errors = io.StringIO()
