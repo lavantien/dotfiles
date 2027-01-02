@@ -1,3 +1,4 @@
+import csv
 import math
 import random
 import string
@@ -6,61 +7,51 @@ from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pipelines.config import films as films_settings
 from pipelines.config import score as settings
 from pipelines.films import score
+from tests.pipelines.test_films_score import film
 
 SEED = 20270101
 DRAWS = 10000
 ROWS = 500
 RATING_MIN, RATING_MAX = 1.0, 10.0
 TOMATO_MIN, TOMATO_MAX = 0.0, 100.0
-EXPONENT_MIN, EXPONENT_MAX = 0.0, 1.0
-TINY_EXPONENT = 1e-9
+ALPHA = 0.25
 STANDARD_HOURS = 2.0
-LONG_MIN, LONG_MAX = 2.0, 8.0
-SHORT_MIN, SHORT_MAX = 0.01, 2.0
-CELL_COLUMNS = 25
+NO_PENALTY = 0.0
+THRESHOLD = 6.35
+FEW_VOTES = 10000
 PLACES = 9
+SANITY = (
+    ("8.4", "92", "8.23", "pass"),
+    ("7.5", "80", "7.09", "pass"),
+    ("7.8", "45", "6.39", "pass"),
+    ("6.4", "95", "6.32", "fail"),
+    ("5.0", "25", "3.54", "fail"),
+)
+BOUNDARY = (("7.1", "63.9", 6.347951, "fail"), ("7.1", "64", 6.350433, "pass"))
 VERDICTS = frozenset({"pass", "low_votes", "fail", "unscored", "out"})
 MALFORMED_CELLS = ("abc", "7,5", "-1", "101", " 83", "1e400", "NaN", "inf", "1.2.3", "\t", "%", "9" * 400)
 NUMERIC_COLUMNS = ("imdb_rating", "imdb_votes", "rt_critics", "rt_audience", "minutes")
 SERIES_GROUPS = ("series", "animated_series")
 FILM_GROUPS = ("film", "animated_film", "anime_film")
-JUNK_CHARACTERS = string.ascii_letters + string.digits + " .,+-eE\t%_'\"\\/|:\n\x00"
+JUNK_CHARACTERS = string.ascii_letters + string.digits + ' .,+-eE%_"\\/|:*_\x00'
 UNICODE_FIRST, UNICODE_LAST = 0x20, 0x9FFF
-PIECES = (
-    '"',
-    '""',
-    "a",
-    "ok",
-    "out",
-    "film",
-    "series",
-    "12",
-    "-3",
-    "7.5",
-    "%",
-    "\n",
-    "\r",
-    " ",
-    "é",
-    "中",
-    "\x00",
-    "\t",
-    ",",
-)
 LINE_ENDS = ("\n", "\r\n", "\r")
+REFUSED = ("\t", "\n", "\r")
 MAXIMUM_CELLS = 28
 BYTE_ORDER_MARK = "\ufeff"
 
 
-def sample(rng: random.Random) -> tuple[float, float, float, float, float]:
-    rating = rng.uniform(RATING_MIN, RATING_MAX)
-    rotten = rng.choice((TOMATO_MIN, TOMATO_MAX, rng.uniform(TOMATO_MIN, TOMATO_MAX)))
-    hours = rng.choice((STANDARD_HOURS, rng.uniform(LONG_MIN, LONG_MAX)))
-    alpha = rng.choice((EXPONENT_MIN, EXPONENT_MAX, rng.uniform(EXPONENT_MIN, EXPONENT_MAX)))
-    beta = rng.choice((EXPONENT_MIN, rng.uniform(EXPONENT_MIN, EXPONENT_MAX)))
-    return rating, rotten, hours, alpha, beta
+def expected_score(rating: float, critics: float) -> float:
+    return rating * math.sqrt(math.sqrt(critics / TOMATO_MAX))
+
+
+def sample(rng: random.Random) -> tuple[float, float]:
+    rating = round(rng.uniform(RATING_MIN, RATING_MAX), 2)
+    critics = rng.choice((TOMATO_MIN, TOMATO_MAX, round(rng.uniform(TOMATO_MIN, TOMATO_MAX), 1)))
+    return rating, critics
 
 
 def options(rng: random.Random) -> dict[str, float | int]:
@@ -98,120 +89,113 @@ def malformed(rng: random.Random) -> str:
     return "".join(chr(rng.randint(UNICODE_FIRST, UNICODE_LAST)) for _ in range(rng.randint(0, 8)))
 
 
-def junk_cell(rng: random.Random) -> str:
-    return "".join(rng.choice(PIECES) for _ in range(rng.randint(0, 4)))
+def junk(rng: random.Random, *extra: str) -> str:
+    pieces = (
+        '"',
+        '""',
+        "a",
+        "ok",
+        "out",
+        "film",
+        "12",
+        "-3",
+        "7.5",
+        "%",
+        " ",
+        "é",
+        "中",
+        "\x00",
+        ",",
+        "\\",
+        "|",
+        "*",
+        "_",
+        *extra,
+    )
+    return "".join(rng.choice(pieces) for _ in range(rng.randint(0, 6)))
 
 
-def drawn(rng: random.Random) -> Iterator[tuple[float, float, float, float, float]]:
+def drawn(rng: random.Random) -> Iterator[tuple[float, float]]:
     for _ in range(DRAWS):
         yield sample(rng)
 
 
-class ScoreFuzz(unittest.TestCase):
-    def test_score_is_finite_and_stays_between_0_and_the_rating(self):
-        for rating, rotten, hours, alpha, beta in drawn(random.Random(SEED)):
-            value = score.torrent_score(rating, rotten, hours, alpha, beta)
-            self.assertTrue(math.isfinite(value) and 0.0 <= value <= rating, (rating, rotten, hours, alpha, beta))
+class FormulaFuzz(unittest.TestCase):
+    def test_the_sanity_table_of_the_requirement_holds_through_rate(self):
+        for rating, critics, cell, verdict in SANITY:
+            with self.subTest(rating=rating, critics=critics):
+                result = score.rate(film(imdb_rating=rating, rt_critics=critics))
+                self.assertEqual((result.cells["torrent_score"], result.cells["verdict"]), (cell, verdict))
 
-    def test_score_grows_or_stays_equal_when_the_rating_grows(self):
+    def test_the_score_is_the_rating_times_the_4th_root_of_the_critics_share(self):
+        for rating, critics in drawn(random.Random(SEED)):
+            actual = score.torrent_score(rating, critics, STANDARD_HOURS, ALPHA, NO_PENALTY)
+            self.assertAlmostEqual(actual, expected_score(rating, critics), places=PLACES)
+
+    def test_a_full_critics_score_makes_the_score_cell_the_rating_cell(self):
         rng = random.Random(SEED)
-        for rating, rotten, hours, alpha, beta in drawn(rng):
-            larger = rng.uniform(rating, RATING_MAX)
-            low = score.torrent_score(rating, rotten, hours, alpha, beta)
-            high = score.torrent_score(larger, rotten, hours, alpha, beta)
-            self.assertLessEqual(low, high)
+        for _ in range(DRAWS):
+            rating = f"{rng.uniform(RATING_MIN, RATING_MAX):.2f}"
+            result = score.rate(film(imdb_rating=rating, rt_critics="100"))
+            self.assertEqual(result.cells["torrent_score"], rating)
 
-    def test_score_grows_or_stays_equal_when_the_tomato_score_grows_above_alpha_0(self):
+    def test_the_score_never_exceeds_the_rating(self):
+        for rating, critics in drawn(random.Random(SEED)):
+            self.assertLessEqual(score.torrent_score(rating, critics, STANDARD_HOURS, ALPHA, NO_PENALTY), rating)
+
+    def test_the_score_never_falls_when_the_rating_or_the_critics_score_rises(self):
         rng = random.Random(SEED)
-        for rating, rotten, hours, _, beta in drawn(rng):
-            alpha = rng.choice((1.0, rng.uniform(TINY_EXPONENT, 1.0)))
-            larger = rng.uniform(rotten, TOMATO_MAX)
-            low = score.torrent_score(rating, rotten, hours, alpha, beta)
-            high = score.torrent_score(rating, larger, hours, alpha, beta)
-            self.assertLessEqual(low, high)
+        for rating, critics in drawn(rng):
+            low = score.torrent_score(rating, critics, STANDARD_HOURS, ALPHA, NO_PENALTY)
+            higher_rating = score.torrent_score(
+                rng.uniform(rating, RATING_MAX), critics, STANDARD_HOURS, ALPHA, NO_PENALTY
+            )
+            higher_critics = score.torrent_score(
+                rating, rng.uniform(critics, TOMATO_MAX), STANDARD_HOURS, ALPHA, NO_PENALTY
+            )
+            self.assertLessEqual(low, higher_rating)
+            self.assertLessEqual(low, higher_critics)
 
-    def test_score_falls_or_stays_equal_when_the_hours_grow_above_beta_0(self):
-        rng = random.Random(SEED)
-        for rating, rotten, hours, alpha, _ in drawn(rng):
-            beta = rng.choice((1.0, rng.uniform(TINY_EXPONENT, 1.0)))
-            longer = rng.uniform(hours, 4.0 * STANDARD_HOURS)
-            short = score.torrent_score(rating, rotten, hours, alpha, beta)
-            long = score.torrent_score(rating, rotten, longer, alpha, beta)
-            self.assertLessEqual(long, short)
+    def test_a_score_below_6_35_fails_and_a_score_at_or_above_it_passes(self):
+        for rating, critics, value, verdict in BOUNDARY:
+            with self.subTest(critics=critics):
+                result = score.rate(film(imdb_rating=rating, rt_critics=critics))
+                self.assertAlmostEqual(result.score, value, places=6)
+                self.assertEqual((result.cells["torrent_score"], result.cells["verdict"]), ("6.35", verdict))
 
-    def test_score_equals_the_rating_at_the_full_tomato_score_and_the_standard_hours(self):
-        for rating, _, _, alpha, beta in drawn(random.Random(SEED)):
-            self.assertEqual(score.torrent_score(rating, TOMATO_MAX, STANDARD_HOURS, alpha, beta), rating)
-
-    def test_score_stays_finite_and_not_negative_below_the_standard_hours(self):
-        rng = random.Random(SEED)
-        for rating, rotten, _, alpha, beta in drawn(rng):
-            hours = rng.uniform(SHORT_MIN, SHORT_MAX)
-            value = score.torrent_score(rating, rotten, hours, alpha, beta)
-            self.assertTrue(math.isfinite(value) and value >= 0.0, (rating, rotten, hours, alpha, beta))
-
-    def test_a_zero_tomato_score_gives_0_above_alpha_0(self):
-        rng = random.Random(SEED)
-        for rating, _, hours, _, beta in drawn(rng):
-            alpha = rng.uniform(TINY_EXPONENT, 1.0)
-            self.assertEqual(score.torrent_score(rating, TOMATO_MIN, hours, alpha, beta), 0.0)
-
-    def test_alpha_0_ignores_the_tomato_score(self):
-        for rating, rotten, hours, _, beta in drawn(random.Random(SEED)):
-            low = score.torrent_score(rating, rotten, hours, 0.0, beta)
-            high = score.torrent_score(rating, TOMATO_MAX, hours, 0.0, beta)
-            self.assertEqual(low, high)
-
-    def test_alpha_1_is_the_pure_expected_value(self):
-        for rating, rotten, _, _, _ in drawn(random.Random(SEED)):
-            value = score.torrent_score(rating, rotten, STANDARD_HOURS, 1.0, 0.0)
-            self.assertAlmostEqual(value, rating * rotten / 100.0, places=PLACES)
+    def test_9999_votes_give_low_votes_and_10000_votes_give_pass(self):
+        for votes, verdict in (("9999", "low_votes"), ("10000", "pass")):
+            with self.subTest(votes=votes):
+                result = score.rate(film(imdb_votes=votes))
+                self.assertEqual((result.cells["torrent_score"], result.cells["verdict"]), ("8.23", verdict))
 
 
 class RateFuzz(unittest.TestCase):
-    def check_verdict(self, result: score.Rated, min_score: float, votes: float | None, min_votes: float) -> None:
-        verdict = result.cells["verdict"]
-        self.assertIn(verdict, VERDICTS)
-        if verdict == "unscored":
-            self.assertTrue(result.cells["reason"])
-            self.assertEqual(result.cells["torrent_score"], "")
-            return
-        if verdict == "out":
-            self.assertEqual(result.cells["torrent_score"], "")
-            return
-        self.assertTrue(math.isfinite(result.score) and result.score >= 0.0)
-        self.assertEqual(result.cells["torrent_score"], f"{result.score:.2f}")
-        if verdict == "fail":
-            self.assertLess(result.score, min_score)
-        else:
-            self.assertGreaterEqual(result.score, min_score)
-        if votes is not None and verdict != "fail":
-            self.assertEqual(verdict == "low_votes", votes < min_votes)
+    def test_the_verdict_follows_the_formula_and_the_2_thresholds(self):
+        rng = random.Random(SEED)
+        for _ in range(DRAWS):
+            row = valid_row(rng)
+            expected = expected_score(float(row["imdb_rating"]), int(row["rt_critics"]))
+            verdict = "fail" if expected < THRESHOLD else "low_votes" if int(row["imdb_votes"]) < FEW_VOTES else "pass"
+            result = score.rate(row)
+            self.assertAlmostEqual(result.score, expected, places=PLACES)
+            self.assertEqual(result.cells["verdict"], verdict, row)
 
     def test_a_malformed_cell_never_raises_and_gives_a_verdict(self):
         rng = random.Random(SEED)
         for _ in range(DRAWS):
             row = valid_row(rng)
-            column = rng.choice(NUMERIC_COLUMNS)
-            row[column] = malformed(rng)
-            chosen = options(rng)
-            result = score.rate(row, **chosen)
-            votes = None if column == "imdb_votes" else float(row["imdb_votes"])
-            self.check_verdict(result, chosen["min_score"], votes, chosen["min_votes"])
-
-    def test_a_random_valid_row_keeps_the_verdict_rules(self):
-        rng = random.Random(SEED)
-        for _ in range(DRAWS):
-            row = valid_row(rng)
-            chosen = options(rng)
-            result = score.rate(row, **chosen)
-            self.assertIn(result.cells["verdict"], ("pass", "low_votes", "fail"))
-            self.check_verdict(result, chosen["min_score"], float(row["imdb_votes"]), chosen["min_votes"])
+            row[rng.choice(NUMERIC_COLUMNS)] = malformed(rng)
+            result = score.rate(row, **options(rng))
+            verdict = result.cells["verdict"]
+            self.assertIn(verdict, VERDICTS)
+            self.assertEqual(result.cells["torrent_score"] == "", verdict in ("unscored", "out"))
+            self.assertEqual(bool(result.cells["reason"]), verdict == "unscored")
 
     def test_any_line_of_a_tsv_can_be_read_scored_and_written(self):
         rng = random.Random(SEED)
-        lines = ["\t".join(settings.INPUT_COLUMNS)]
-        lines += ["\t".join(junk_cell(rng) for _ in range(rng.randint(0, MAXIMUM_CELLS))) for _ in range(DRAWS)]
+        lines = ["\t".join(films_settings.OUTPUT_HEADER)]
+        lines += ["\t".join(junk(rng, "\t") for _ in range(rng.randint(0, MAXIMUM_CELLS))) for _ in range(DRAWS)]
         text = "".join(line + rng.choice(LINE_ENDS) for line in lines)
         with TemporaryDirectory() as folder:
             source = Path(folder) / "ratings.tsv"
@@ -225,26 +209,35 @@ class RateFuzz(unittest.TestCase):
         for item in rated:
             self.assertIn(item.cells["verdict"], VERDICTS)
 
-    def test_write_and_read_keep_every_cell(self):
+    def test_write_and_read_keep_every_cell_that_holds_no_tab_and_no_line_break(self):
         rng = random.Random(SEED)
-        rows = [{column: junk_cell(rng) for column in settings.INPUT_COLUMNS} for _ in range(ROWS)]
-        self.assertGreaterEqual(ROWS * len(settings.INPUT_COLUMNS), DRAWS)
-        self.assertEqual(len(settings.INPUT_COLUMNS), CELL_COLUMNS)
+        rows = [{column: junk(rng) for column in films_settings.OUTPUT_HEADER} for _ in range(ROWS)]
         with TemporaryDirectory() as folder:
             target = Path(folder) / "scores.tsv"
-            score.write_tsv(target, settings.INPUT_COLUMNS, rows)
+            score.write_tsv(target, films_settings.OUTPUT_HEADER, rows)
             again = score.read_tsv(target)[1]
         self.assertEqual(again, rows)
 
+    def test_a_cell_with_a_tab_or_a_line_break_stops_the_writer(self):
+        rng = random.Random(SEED)
+        with TemporaryDirectory() as folder:
+            for _ in range(ROWS):
+                text = junk(rng) + rng.choice(REFUSED) + junk(rng)
+                with self.subTest(text=text), self.assertRaises(csv.Error):
+                    score.write_tsv(Path(folder) / "scores.tsv", films_settings.OUTPUT_HEADER, ({"title": text},))
+
     def test_a_byte_order_mark_before_the_header_is_ignored(self):
-        text = BYTE_ORDER_MARK + "\t".join(settings.INPUT_COLUMNS) + "\nMasterpiece\t\tfilm\t2025-06-13\t\t\t\t\t\t\tok"
-        text += "\t" * 6 + "120\t\t\t8.4\t250000\t92\t88\t\t\n"
+        row = dict.fromkeys(films_settings.OUTPUT_HEADER, "")
+        row.update(title="Masterpiece", group="film", released="2025-06-13", status="ok")
+        row.update(minutes="120", imdb_rating="8.4", imdb_votes="250000", rt_critics="92", rt_audience="88")
+        header = BYTE_ORDER_MARK + films_settings.TAB.join(films_settings.OUTPUT_HEADER)
+        text = f"{header}\n{films_settings.TAB.join(row[column] for column in films_settings.OUTPUT_HEADER)}\n"
         with TemporaryDirectory() as folder:
             source = Path(folder) / "ratings.tsv"
             source.write_text(text, encoding="utf-8", newline="")
             columns, rows = score.read_tsv(source)
             result = score.rate(rows[0])
-        self.assertEqual(columns, list(settings.INPUT_COLUMNS))
+        self.assertEqual(columns, list(films_settings.OUTPUT_HEADER))
         self.assertEqual((result.cells["verdict"], result.cells["torrent_score"]), ("pass", "8.23"))
 
 

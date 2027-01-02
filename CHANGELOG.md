@@ -8,6 +8,8 @@ The `docx` pipeline turns a paper folder into a Word document with a cover, a ta
 
 The film pipeline counts a Wikidata date value that is null or a number as a missing date, drops an empty title before it asks Wikidata, and `torrent_films.md` ends with a second table that lists the titles without a score and the data each one misses.
 
+`films.score` refuses a `--min-score` value that is not finite and a `--min-votes` value that is not a whole number of 0 or more. `films.render` pads its tables, escapes a pipe, a backslash, an asterisk and an underscore run in a cell, keeps a title with another status than `ok` out of the document, and its count line counts the rows of the first table. `films.imdb` downloads a damaged cached dataset again. The tsv files of the film pipeline hold plain cells with a tab between them.
+
 ## [6.18] - 2027-01-02
 
 `pipelines/` is a Python package of command line pipelines that run through uv. The notebook pipeline builds a notebook from a cell plan and runs it in place with answers from a text file. The film pipeline reads a catalog of 300 rows in 5 tsv files, collects the facts from Wikidata, the ratings from the IMDb ratings dataset and the scores from the Rotten Tomatoes pages, scores each title with `torrent_score = IMDb rating x (RT / 100) ^ 0.25`, and writes the titles at 6.35 or more to `torrent_films.md` at the repository root. The `guard` command reads the provider quota, the memory of the project processes and the progress logs, and `clean` deletes the cache folder. The readme describes the commands under Pipelines.

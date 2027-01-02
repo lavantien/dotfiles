@@ -1,20 +1,42 @@
 import argparse
 import datetime
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from pipelines import config, trace
-from pipelines.config.films import COLUMN_GAPS, COMMA, COMMA_SPACE
+from pipelines.config.films import (
+    COLUMN_GAPS,
+    COLUMN_GROUP,
+    COLUMN_IMDB_RATING,
+    COLUMN_IMDB_VOTES,
+    COLUMN_OUTLET,
+    COLUMN_RELEASED,
+    COLUMN_RT_AUDIENCE,
+    COLUMN_RT_CRITICS,
+    COLUMN_SEASON,
+    COLUMN_STATUS,
+    COLUMN_TITLE,
+    COMMA,
+    COMMA_SPACE,
+    Status,
+)
 from pipelines.config.render import (
-    ALIGNMENT_CELL,
+    ASTERISK,
     AUDIENCE_TEXT,
+    BACKSLASH,
+    CAUSE_VERDICT,
     CELL_SEPARATOR,
     COLUMNS,
     COMMAND,
     COUNTS,
+    DASH,
     DOCUMENT_FILE,
+    ESCAPED_ASTERISK,
+    ESCAPED_BACKSLASH,
     ESCAPED_PIPE,
+    ESCAPED_UNDERSCORE,
     FEW_MARK,
     GAP_TEXT,
     HEADING,
@@ -22,7 +44,10 @@ from pipelines.config.render import (
     HELP_SCORES,
     KIND_LABELS,
     LINE_BREAKS,
+    MANY_UNSCORED,
+    MINIMUM_WIDTH,
     NUMBER_FORMAT,
+    ONE_UNSCORED,
     OPTION_OUT,
     OPTION_SCORES,
     PERCENT_SIGN,
@@ -36,15 +61,13 @@ from pipelines.config.render import (
     SEASON_PREFIX,
     SEASON_SEPARATOR,
     SPACE,
+    UNDERSCORE_RUNS,
     UNSCORED_COLUMNS,
     USAGE,
 )
 from pipelines.config.score import (
     BASIS_AUDIENCE,
     EMPTY,
-    GROUP,
-    IMDB_RATING,
-    IMDB_VOTES,
     LINE_END,
     LISTED_VERDICTS,
     LOW_VOTES,
@@ -52,30 +75,28 @@ from pipelines.config.score import (
     NAME_READ,
     NAME_WRITE,
     ONE,
-    OUT,
-    OUTLET,
-    PASS,
-    RELEASED,
-    RT_AUDIENCE,
-    RT_CRITICS,
     SCORE_BASIS,
     SCORED_VERDICTS,
     SCORES_FILE,
-    SEASON,
     STEP,
-    TITLE,
     TORRENT_SCORE,
     UNSCORED,
     VERDICT,
+    VERDICTS,
     ZERO,
 )
-from pipelines.films.score import FAILURES, Parser, number, read_tsv
+from pipelines.films.score import FAILURES, Parser, TsvError, number, read_tsv
+
+
+def escaped_underscores(match: re.Match[str]) -> str:
+    return ESCAPED_UNDERSCORE * len(match[1] or match[2])
 
 
 def text_cell(value: str) -> str:
     for line_break in LINE_BREAKS:
         value = value.replace(line_break, SPACE)
-    return value.replace(PIPE, ESCAPED_PIPE)
+    marked = value.replace(BACKSLASH, ESCAPED_BACKSLASH).replace(PIPE, ESCAPED_PIPE)
+    return re.sub(UNDERSCORE_RUNS, escaped_underscores, marked.replace(ASTERISK, ESCAPED_ASTERISK))
 
 
 def season_suffix(season: str) -> str:
@@ -91,7 +112,7 @@ def percent(cell: str) -> str:
 
 
 def votes_text(row: Mapping[str, str]) -> str:
-    value = number(row.get(IMDB_VOTES, EMPTY))
+    value = number(row.get(COLUMN_IMDB_VOTES, EMPTY))
     text = f"{int(ZERO if value is None else value):,}"
     return text + FEW_MARK if row.get(VERDICT, EMPTY) == LOW_VOTES else text
 
@@ -99,31 +120,30 @@ def votes_text(row: Mapping[str, str]) -> str:
 def critics_text(row: Mapping[str, str]) -> str:
     if row.get(SCORE_BASIS, EMPTY).strip() == BASIS_AUDIENCE:
         return AUDIENCE_TEXT
-    return percent(row.get(RT_CRITICS, EMPTY))
+    return percent(row.get(COLUMN_RT_CRITICS, EMPTY))
 
 
 def shared_cells(index: int, row: Mapping[str, str]) -> tuple[str, ...]:
-    group = row.get(GROUP, EMPTY).strip()
+    group = row.get(COLUMN_GROUP, EMPTY).strip()
     return (
         str(index),
-        text_cell(row.get(TITLE, EMPTY)) + season_suffix(row.get(SEASON, EMPTY)),
-        text_cell(KIND_LABELS.get(group, group)),
-        text_cell(row.get(RELEASED, EMPTY)),
-        text_cell(row.get(OUTLET, EMPTY)),
+        row.get(COLUMN_TITLE, EMPTY) + season_suffix(row.get(COLUMN_SEASON, EMPTY)),
+        KIND_LABELS.get(group, group),
+        row.get(COLUMN_RELEASED, EMPTY),
+        row.get(COLUMN_OUTLET, EMPTY),
     )
 
 
-def table_row(index: int, row: Mapping[str, str]) -> str:
-    rating = number(row.get(IMDB_RATING, EMPTY))
-    cells = (
+def scored_cells(index: int, row: Mapping[str, str]) -> tuple[str, ...]:
+    rating = number(row.get(COLUMN_IMDB_RATING, EMPTY))
+    return (
         *shared_cells(index, row),
         EMPTY if rating is None else f"{rating:.{RATING_DECIMALS}f}",
         votes_text(row),
         critics_text(row),
-        percent(row.get(RT_AUDIENCE, EMPTY)),
+        percent(row.get(COLUMN_RT_AUDIENCE, EMPTY)),
         row.get(TORRENT_SCORE, EMPTY),
     )
-    return ROW_START + CELL_SEPARATOR.join(cells) + ROW_END
 
 
 def missing_text(row: Mapping[str, str]) -> str:
@@ -131,14 +151,16 @@ def missing_text(row: Mapping[str, str]) -> str:
     return COMMA_SPACE.join(GAP_TEXT.get(code, code) for code in codes if code)
 
 
-def unscored_row(index: int, row: Mapping[str, str]) -> str:
-    cells = (*shared_cells(index, row), text_cell(missing_text(row)))
-    return ROW_START + CELL_SEPARATOR.join(cells) + ROW_END
+def unscored_cells(index: int, row: Mapping[str, str]) -> tuple[str, ...]:
+    return (*shared_cells(index, row), missing_text(row))
 
 
-def table_head(columns: Sequence[str]) -> list[str]:
-    alignment = PIPE + PIPE.join([ALIGNMENT_CELL] * len(columns)) + PIPE
-    return [ROW_START + CELL_SEPARATOR.join(columns) + ROW_END, alignment]
+def table(columns: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    lines = (columns, *(tuple(text_cell(cell) for cell in row) for row in rows))
+    widths = [max(MINIMUM_WIDTH, *(len(line[column]) for line in lines)) for column in range(len(columns))]
+    padded = [tuple(cell.ljust(width) for cell, width in zip(line, widths, strict=True)) for line in lines]
+    alignment = tuple(DASH * width for width in widths)
+    return [ROW_START + CELL_SEPARATOR.join(line) + ROW_END for line in (padded[0], alignment, *padded[1:])]
 
 
 def verdict_counts(rows: Sequence[Mapping[str, str]]) -> Counter[str]:
@@ -146,13 +168,36 @@ def verdict_counts(rows: Sequence[Mapping[str, str]]) -> Counter[str]:
 
 
 def counts_text(counts: Counter[str]) -> str:
-    return COUNTS.format(counts[PASS], sum(counts[name] for name in SCORED_VERDICTS), counts[UNSCORED])
+    unscored = counts[UNSCORED]
+    return COUNTS.format(
+        sum(counts[name] for name in LISTED_VERDICTS),
+        sum(counts[name] for name in SCORED_VERDICTS),
+        ONE_UNSCORED if unscored == ONE else MANY_UNSCORED.format(unscored),
+    )
+
+
+def live_rows(rows: Sequence[Mapping[str, str]]) -> list[Mapping[str, str]]:
+    kept = []
+    for index, row in enumerate(rows, ONE):
+        verdict = row.get(VERDICT, EMPTY)
+        if verdict not in VERDICTS:
+            raise TsvError(
+                CAUSE_VERDICT.format(
+                    number=index,
+                    title=row.get(COLUMN_TITLE, EMPTY),
+                    verdict=verdict,
+                    verdicts=COMMA_SPACE.join(VERDICTS),
+                )
+            )
+        if row.get(COLUMN_STATUS, EMPTY).strip() == Status.OK:
+            kept.append(row)
+    return kept
 
 
 def document(rows: Sequence[Mapping[str, str]], today: datetime.date) -> str:
+    rows = live_rows(rows)
     listed = [row for row in rows if row.get(VERDICT, EMPTY) in LISTED_VERDICTS]
     unscored = [row for row in rows if row.get(VERDICT, EMPTY) == UNSCORED]
-    counts = verdict_counts(rows)
     lines = [
         HEADING,
         EMPTY,
@@ -160,15 +205,13 @@ def document(rows: Sequence[Mapping[str, str]], today: datetime.date) -> str:
         EMPTY,
         SCORE.format(date=today.isoformat()),
         EMPTY,
-        counts_text(counts),
+        counts_text(verdict_counts(rows)),
         EMPTY,
-        *table_head(COLUMNS),
+        *table(COLUMNS, [scored_cells(index, row) for index, row in enumerate(listed, ONE)]),
     ]
-    lines.extend(table_row(index, row) for index, row in enumerate(listed, ONE))
     if unscored:
         lines.append(EMPTY)
-        lines.extend(table_head(UNSCORED_COLUMNS))
-        lines.extend(unscored_row(index, row) for index, row in enumerate(unscored, ONE))
+        lines.extend(table(UNSCORED_COLUMNS, [unscored_cells(index, row) for index, row in enumerate(unscored, ONE)]))
     return LINE_END.join(lines) + LINE_END
 
 
@@ -190,18 +233,20 @@ def main(argv: list[str] | None = None, today: datetime.date | None = None) -> i
     step = NAME_READ
     try:
         _, rows = read_tsv(arguments.scores, REQUIRED_COLUMNS)
+        live = live_rows(rows)
         trace.emit(trace.PREFIX, STEP, step, f"rows={len(rows)}")
         step = NAME_WRITE
-        text = document(rows, datetime.date.today() if today is None else today)
+        text = document(live, datetime.date.today() if today is None else today)
         write_document(arguments.out, text)
         trace.emit(trace.PREFIX, STEP, step, f"document={arguments.out} bytes={len(text)}")
     except FAILURES as error:
         trace.emit(trace.PREFIX, trace.FAIL, step, f"error={error}")
         return config.EXIT_FAIL
-    counts = verdict_counts(rows)
+    counts = verdict_counts(live)
     detail = (
         f"document={arguments.out} rows={len(rows)} listed={sum(counts[name] for name in LISTED_VERDICTS)}"
-        f" scored={sum(counts[name] for name in SCORED_VERDICTS)} unscored={counts[UNSCORED]} out={counts[OUT]}"
+        f" scored={sum(counts[name] for name in SCORED_VERDICTS)} unscored={counts[UNSCORED]}"
+        f" out={len(rows) - len(live)}"
     )
     trace.emit(trace.PREFIX, trace.EXIT, NAME_MAIN, detail)
     return config.EXIT_OK

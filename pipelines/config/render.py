@@ -1,20 +1,5 @@
-from pipelines.config.films import Gap
-from pipelines.config.score import (
-    ALPHA,
-    ANIMATED_FILM,
-    ANIMATED_SERIES,
-    ANIME_FILM,
-    FILM,
-    MIN_SCORE,
-    MIN_VOTES,
-    OUTLET,
-    PACKAGE_PARENT,
-    SCORE_BASIS,
-    SEASON,
-    SERIES,
-    TORRENT_SCORE,
-    VERDICT,
-)
+from pipelines.config.films import COLUMN_OUTLET, COLUMN_SEASON, PACKAGE_PARENT, Gap, Group
+from pipelines.config.score import ALPHA, MIN_SCORE, MIN_VOTES, SCORE_BASIS, TORRENT_SCORE, VERDICT
 from pipelines.config.score import REQUIRED_COLUMNS as SCORE_REQUIRED_COLUMNS
 
 DOCUMENT_FILE = PACKAGE_PARENT / "torrent_films.md"
@@ -39,17 +24,19 @@ SCORE = (
     f"A title under {MIN_VOTES:,} IMDb votes carries the mark few, because early fans inflate its rating. "
     "Ratings and scores were read on {date} from the IMDb ratings dataset and from the Rotten Tomatoes pages."
 )
-COUNTS = "{} of {} scored titles pass. {} titles have no score yet."
+COUNTS = "{} of {} scored titles pass. {}"
+ONE_UNSCORED = "1 title has no score yet."
+MANY_UNSCORED = "{} titles have no score yet."
 SHARED_COLUMNS = ("N", "Title", "Kind", "Released", "On")
 COLUMNS = (*SHARED_COLUMNS, "IMDb", "Votes", "Critics", "Audience", "Score")
 MISSING_COLUMN = "Missing"
 UNSCORED_COLUMNS = (*SHARED_COLUMNS, MISSING_COLUMN)
 KIND_LABELS = {
-    FILM: "Film",
-    ANIMATED_FILM: "Animated film",
-    ANIME_FILM: "Anime film",
-    SERIES: "Series",
-    ANIMATED_SERIES: "Animated series",
+    Group.FILM: "Film",
+    Group.ANIMATED_FILM: "Animated film",
+    Group.ANIME_FILM: "Anime film",
+    Group.SERIES: "Series",
+    Group.ANIMATED_SERIES: "Animated series",
 }
 GAP_TEXT = {
     Gap.WIKI: "no Wikipedia title",
@@ -61,7 +48,7 @@ GAP_TEXT = {
     Gap.RT_CRITICS: "no critics score",
     Gap.RT_AUDIENCE: "no audience score",
 }
-REQUIRED_COLUMNS = (*SCORE_REQUIRED_COLUMNS, SEASON, OUTLET, SCORE_BASIS, TORRENT_SCORE, VERDICT)
+REQUIRED_COLUMNS = (*SCORE_REQUIRED_COLUMNS, COLUMN_SEASON, COLUMN_OUTLET, SCORE_BASIS, TORRENT_SCORE, VERDICT)
 FEW_MARK = " (few)"
 AUDIENCE_TEXT = "audience"
 PERCENT_SIGN = "%"
@@ -70,10 +57,18 @@ RATING_DECIMALS = 1
 ROW_START = "| "
 ROW_END = " |"
 CELL_SEPARATOR = " | "
-ALIGNMENT_CELL = "---"
+MINIMUM_WIDTH = 3
+DASH = "-"
 PIPE = "|"
 ESCAPED_PIPE = "\\|"
+BACKSLASH = "\\"
+ESCAPED_BACKSLASH = "\\\\"
+ASTERISK = "*"
+ESCAPED_ASTERISK = "\\*"
+ESCAPED_UNDERSCORE = "\\_"
+UNDERSCORE_RUNS = r"(?<![^\W_])(_+)|(_+)(?![^\W_])"
 LINE_BREAKS = ("\r\n", "\r", "\n")
 SPACE = " "
 SEASON_PREFIX = " S"
 SEASON_SEPARATOR = ","
+CAUSE_VERDICT = "the row {number} titled '{title}' holds the verdict '{verdict}' and needs one of {verdicts}"

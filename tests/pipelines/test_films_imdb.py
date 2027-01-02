@@ -2,7 +2,6 @@ import contextlib
 import gzip
 import io
 import os
-import re
 import tempfile
 import unittest
 import urllib.error
@@ -22,6 +21,22 @@ LIFETIME = 12 * 60 * 60
 DATASET_URL = "https://datasets.imdbws.com/title.ratings.tsv.gz"
 DATASET = "tconst\taverageRating\tnumVotes\ntt0000001\t5.7\t2251\ntt11280740\t8.3\t140000\ntt5950044\t7.1\t210000\n"
 DATASET_BYTES = gzip.compress(DATASET.encode(UTF8), mtime=0)
+TRUNCATED_BYTES = DATASET_BYTES[:30]
+OTHER_HEADER_BYTES = gzip.compress(b"tconst\trating\tvotes\ntt5950044\t7.1\t1\n", mtime=0)
+BIG_DATASET = "tconst\taverageRating\tnumVotes\n" + "".join(
+    f"tt{number:07d}\t{number % 90 / 10 + 1:.1f}\t{number * 37}\n" for number in range(1, 4000)
+)
+BIG_BYTES = gzip.compress(BIG_DATASET.encode(UTF8), mtime=0)
+CORRUPT_BYTES = BIG_BYTES[:40] + bytes([BIG_BYTES[40] ^ 0xFF]) + BIG_BYTES[41:]
+NOT_GZIP = "BadGzipFile: Not a gzipped file (b'no')"
+TRUNCATED = "EOFError: Compressed file ended before the end-of-stream marker was reached"
+OTHER_HEADER_MESSAGE = "the dataset header holds tconst\trating\tvotes and needs tconst\taverageRating\tnumVotes"
+OTHER_HEADER = f"ValueError: {OTHER_HEADER_MESSAGE}"
+DAMAGED_AGAIN = (
+    ("not_a_gzip_file", b"not a gzip file", NOT_GZIP),
+    ("truncated", TRUNCATED_BYTES, TRUNCATED),
+    ("corrupt_body", CORRUPT_BYTES, None),
+)
 FACTS_HEADER = (
     "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote"
     "\tqid\twiki_match\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\n"
@@ -155,8 +170,8 @@ class Dataset(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), DATASET_BYTES)
 
     def test_the_default_cache_folder_sits_in_the_os_temp_folder(self):
-        expected = Path(tempfile.gettempdir()).resolve() / "pipelines-cache" / "films"
-        self.assertEqual(config.DEFAULT_CACHE, expected)
+        temp = Path(tempfile.gettempdir()).resolve()
+        self.assertEqual(config.DEFAULT_CACHE.relative_to(temp), Path("pipelines-cache/films"))
         self.assertEqual(config.IMDB_DATASET_URL, DATASET_URL)
 
 
@@ -239,19 +254,70 @@ class Rate(unittest.TestCase):
         self.assertEqual((report.purged, report.downloaded, len(replies.urls)), (1, True, 1))
         self.assertIn(f"step name=cache folder={folder.as_posix()} purged=1\n", printed)
 
-    def test_a_damaged_cached_dataset_fails_and_names_the_file(self):
-        folder = cache_folder(self, b"not a gzip file")
+    def test_a_damaged_cached_dataset_is_deleted_and_downloaded_again(self):
+        cases = (
+            ("not_a_gzip_file", b"not a gzip file", NOT_GZIP),
+            ("truncated", TRUNCATED_BYTES, TRUNCATED),
+            ("other_header", OTHER_HEADER_BYTES, OTHER_HEADER),
+        )
+        for name, content, error in cases:
+            with self.subTest(name=name):
+                folder = cache_folder(self, content)
+                path = dataset_path(folder).as_posix()
+                replies = Replies(("title.ratings.tsv.gz", DATASET_BYTES))
+                rated, report, printed, errors = self.rate(folder, replies)
+                self.assertEqual(rated, EXPECTED)
+                self.assertEqual((report.downloaded, replies.urls), (True, [DATASET_URL]))
+                self.assertEqual(dataset_path(folder).read_bytes(), DATASET_BYTES)
+                self.assertEqual(
+                    printed,
+                    f"[films] step name=cache folder={folder.as_posix()} purged=0\n"
+                    f"[films] step name=dataset file={path} cached bytes={len(content)}\n"
+                    f"[films] step name=retry file={path} error={error}\n"
+                    f"[films] step name=dataset file={path} downloaded bytes={len(DATASET_BYTES)}\n"
+                    "[films] step name=ratings rows=5 rated=1 unknown=1 no_id=1\n",
+                )
+                self.assertEqual(errors, "")
+
+    def test_a_corrupt_cached_dataset_is_deleted_and_downloaded_again(self):
+        folder = cache_folder(self, CORRUPT_BYTES)
         replies = Replies(("title.ratings.tsv.gz", DATASET_BYTES))
+        rated, report, printed, _ = self.rate(folder, replies)
+        self.assertEqual(rated, EXPECTED)
+        self.assertEqual((report.downloaded, replies.urls), (True, [DATASET_URL]))
+        self.assertEqual(dataset_path(folder).read_bytes(), DATASET_BYTES)
+        self.assertIn(f"step name=retry file={dataset_path(folder).as_posix()} error=", printed)
+
+    def test_a_dataset_that_is_damaged_again_after_the_second_download_stops_with_the_damaged_cause(self):
+        for name, content, error in DAMAGED_AGAIN:
+            with self.subTest(name=name):
+                folder = cache_folder(self, content)
+                replies = Replies(("title.ratings.tsv.gz", content))
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError) as raised:
+                    imdb.rate(ROWS, folder, replies, NOW)
+                expected = f"the cached dataset is damaged file={dataset_path(folder).as_posix()} error="
+                self.assertTrue(str(raised.exception).startswith(expected), str(raised.exception))
+                if error is not None:
+                    self.assertEqual(str(raised.exception), expected + error)
+                self.assertEqual(replies.urls, [DATASET_URL])
+
+    def test_a_damaged_cached_dataset_is_deleted_before_the_second_download(self):
+        folder = cache_folder(self, TRUNCATED_BYTES)
+        replies = Replies(("title.ratings.tsv.gz", urllib.error.URLError("down")))
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(urllib.error.URLError):
+            imdb.rate(ROWS, folder, replies, NOW)
+        self.assertEqual(replies.urls, [DATASET_URL])
+        self.assertFalse(dataset_path(folder).exists())
+
+    def test_a_second_dataset_with_another_header_stops_with_the_header_cause(self):
+        folder = cache_folder(self, OTHER_HEADER_BYTES)
+        replies = Replies(("title.ratings.tsv.gz", OTHER_HEADER_BYTES))
         with (
             contextlib.redirect_stdout(io.StringIO()),
-            self.assertRaisesRegex(
-                ValueError,
-                f"^the cached dataset is damaged file={re.escape(dataset_path(folder).as_posix())}"
-                " error=BadGzipFile: Not a gzipped file",
-            ),
+            self.assertRaisesRegex(ValueError, f"^{OTHER_HEADER_MESSAGE}$"),
         ):
             imdb.rate(ROWS, folder, replies, NOW)
-        self.assertEqual(replies.urls, [])
+        self.assertEqual(replies.urls, [DATASET_URL])
 
 
 def run_main(*args: str) -> tuple[int, str, str]:
@@ -282,6 +348,30 @@ class Main(unittest.TestCase):
             f"[films] entry name=films.imdb argv=--facts {source} --out {out} --cache {cache}\n"
             f"[films] step name=cache folder={cache.as_posix()} purged=0\n"
             f"[films] step name=dataset file={dataset_path(cache).as_posix()} downloaded bytes={len(DATASET_BYTES)}\n"
+            "[films] step name=ratings rows=3 rated=1 unknown=0 no_id=1\n"
+            f"[films] step name=write file={out.as_posix()} rows=3\n"
+            f"[films] exit name=films.imdb ok rows=3 rated=1 unknown=0 file={out.as_posix()}\n",
+        )
+        self.assertEqual(errors, "")
+
+    def test_main_downloads_again_over_a_damaged_cached_dataset(self):
+        source, out, cache = self.inputs()
+        cache.mkdir()
+        dataset_path(cache).write_bytes(TRUNCATED_BYTES)
+        replies = Replies(("title.ratings.tsv.gz", DATASET_BYTES))
+        with mock.patch.object(facts, "fetch", replies):
+            code, printed, errors = run_main("--facts", str(source), "--out", str(out), "--cache", str(cache))
+        path = dataset_path(cache).as_posix()
+        self.assertEqual(code, EXIT_OK, errors)
+        self.assertEqual(out.read_bytes(), (IMDB_HEADER + IMDB_ROWS).encode(UTF8))
+        self.assertEqual(replies.urls, [DATASET_URL])
+        self.assertEqual(
+            printed,
+            f"[films] entry name=films.imdb argv=--facts {source} --out {out} --cache {cache}\n"
+            f"[films] step name=cache folder={cache.as_posix()} purged=0\n"
+            f"[films] step name=dataset file={path} cached bytes=30\n"
+            f"[films] step name=retry file={path} error={TRUNCATED}\n"
+            f"[films] step name=dataset file={path} downloaded bytes={len(DATASET_BYTES)}\n"
             "[films] step name=ratings rows=3 rated=1 unknown=0 no_id=1\n"
             f"[films] step name=write file={out.as_posix()} rows=3\n"
             f"[films] exit name=films.imdb ok rows=3 rated=1 unknown=0 file={out.as_posix()}\n",

@@ -5,12 +5,13 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pipelines.config import films as films_settings
 from pipelines.config import score as settings
-from pipelines.films import score
+from pipelines.films import catalog, score
 
 HEADER = (
     "title\tseason\tgroup\treleased\toutlet\ttag\twiki\timdb\trt\tsource\tstatus\tnote\tqid"
-    "\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes"
+    "\twiki_match\twiki_dates\tcountries\tlanguages\tminutes\tcost\tcompanies\timdb_rating\timdb_votes"
     "\trt_critics\trt_audience\trt_seasons\tgaps"
 )
 EXIT_OK = 0
@@ -40,7 +41,7 @@ SCORED_ORDER = (
 
 
 def film(**cells: str) -> dict[str, str]:
-    row = dict.fromkeys(settings.INPUT_COLUMNS, "")
+    row = dict.fromkeys(films_settings.OUTPUT_HEADER, "")
     row.update(
         {
             "title": "Masterpiece",
@@ -79,12 +80,9 @@ def verdict(**cells: str) -> str:
 
 
 def ratings_text(rows: list[dict[str, str]]) -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, delimiter="\t", lineterminator="\n")
-    writer.writerow(settings.INPUT_COLUMNS)
-    for row in rows:
-        writer.writerow([row[column] for column in settings.INPUT_COLUMNS])
-    return buffer.getvalue()
+    lines = [films_settings.TAB.join(films_settings.OUTPUT_HEADER)]
+    lines += [films_settings.TAB.join(row[column] for column in films_settings.OUTPUT_HEADER) for row in rows]
+    return "".join(line + "\n" for line in lines)
 
 
 def catalog_text() -> str:
@@ -97,9 +95,9 @@ def catalog_text() -> str:
 
 
 def read_scores(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open(encoding="utf-8", newline="") as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
-    return list(rows[0]), rows
+    lines = path.read_text(encoding="utf-8").split("\n")
+    columns = lines[0].split("\t")
+    return columns, [dict(zip(columns, line.split("\t"), strict=True)) for line in lines[1:] if line]
 
 
 def phases(output: str) -> list[str]:
@@ -322,12 +320,10 @@ class SortTests(unittest.TestCase):
 
 
 class TsvTests(unittest.TestCase):
-    def test_read_tsv_keeps_quoted_cells_and_fills_short_rows(self):
-        quoted = 'Two\tlines "quoted"\nand a comma'
-        cell = '"' + quoted.replace('"', '""') + '"'
+    def test_read_tsv_reads_a_quote_as_text_and_fills_short_rows(self):
         lines = [
             HEADER,
-            f"{cell}\t\tfilm\t2025-06-13",
+            '"Alpha" 2025\t\tfilm\t2025-06-13',
             "",
             "Delayed\t\tfilm\t2026-01-01\t\t\t\t\t\t\tout\t\textra\tcells",
         ]
@@ -335,12 +331,18 @@ class TsvTests(unittest.TestCase):
             path = Path(folder) / "ratings.tsv"
             path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8", newline="")
             columns, rows = score.read_tsv(path)
-        self.assertEqual(columns, list(settings.INPUT_COLUMNS))
+        self.assertEqual(columns, list(films_settings.OUTPUT_HEADER))
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0]["title"], quoted)
+        self.assertEqual(rows[0]["title"], '"Alpha" 2025')
         self.assertEqual((rows[0]["status"], rows[0]["imdb_rating"]), ("", ""))
         self.assertEqual(rows[1]["title"], "Delayed")
         self.assertEqual(score.rate(rows[1]).cells["verdict"], "out")
+
+    def test_write_tsv_refuses_a_cell_with_a_tab_or_a_line_break(self):
+        for text in ("a\tb", "a\nb"):
+            with self.subTest(text=text), TemporaryDirectory() as folder:
+                with self.assertRaises(csv.Error):
+                    score.write_tsv(Path(folder) / "scores.tsv", ("title", "group"), ({"title": text},))
 
     def test_read_tsv_reports_a_missing_column(self):
         with TemporaryDirectory() as folder:
@@ -360,7 +362,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((settings.MIN_SCORE, settings.MIN_VOTES), (6.35, 10000))
 
     def test_input_header_matches_the_ratings_file(self):
-        self.assertEqual("\t".join(settings.INPUT_COLUMNS), HEADER)
+        self.assertEqual("\t".join(films_settings.OUTPUT_HEADER), HEADER)
 
     def test_default_paths_sit_beside_the_pipelines_package(self):
         arguments = score.build_parser().parse_args([])
@@ -383,7 +385,7 @@ class CommandTests(unittest.TestCase):
             code, output, target = self.run_command(folder, catalog_text())
             self.assertEqual(code, EXIT_OK)
             columns, rows = read_scores(target)
-        self.assertEqual(columns, list(settings.INPUT_COLUMNS) + list(settings.SCORE_COLUMNS))
+        self.assertEqual(columns, list(films_settings.OUTPUT_HEADER) + list(settings.SCORE_COLUMNS))
         actual = [tuple(row[column] for column in OUTPUT_COLUMNS) for row in rows]
         unscored = ("No Scores", "", "", "", "unscored")
         self.assertEqual(actual, [*SCORED_ORDER, ("Delayed", "", "", "", "out"), unscored])
@@ -419,19 +421,75 @@ class CommandTests(unittest.TestCase):
         )
         self.assertEqual(at_votes[0]["verdict"], "pass")
 
+    def usage_error(self, folder: str, *arguments: str) -> tuple[int, str, str]:
+        errors, output = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            with self.assertRaises(SystemExit) as raised:
+                score.main(["--ratings", str(Path(folder) / "ratings.tsv"), *arguments])
+        return raised.exception.code, output.getvalue(), errors.getvalue()
+
+    def check_refused(self, need: str | None, *arguments: str) -> None:
+        with self.subTest(arguments=arguments), TemporaryDirectory() as folder:
+            code, output, errors = self.usage_error(folder, *arguments)
+            self.assertEqual(code, EXIT_USAGE)
+            self.assertEqual(phases(output), ["[pipelines] fail name=arguments"])
+            if need is not None:
+                self.assertIn(need, errors)
+
     def test_option_outside_its_range_is_a_usage_error(self):
-        cases = (("alpha", "1.5"), ("audience-weight", "-0.1"), ("runtime-exponent", "-1"))
-        for option, value in cases:
-            with self.subTest(option=option), TemporaryDirectory() as folder:
-                errors = io.StringIO()
-                output = io.StringIO()
-                arguments = ["--ratings", str(Path(folder) / "ratings.tsv"), "--" + option, value]
-                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-                    with self.assertRaises(SystemExit) as raised:
-                        score.main(arguments)
-                self.assertEqual(raised.exception.code, EXIT_USAGE)
-                self.assertIn("--" + option, errors.getvalue())
-                self.assertEqual(phases(output.getvalue()), ["[pipelines] fail name=arguments"])
+        self.check_refused(None, "--alpha", "1.5")
+        self.check_refused(None, "--audience-weight", "-0.1")
+        self.check_refused(None, "--runtime-exponent", "-1")
+
+    def test_min_score_needs_a_finite_number(self):
+        self.check_refused(None, "--min-score", "-inf")
+        self.check_refused("needs a finite number", "--min-score=-inf")
+        for value in ("nan", "inf", "abc"):
+            self.check_refused("needs a finite number", "--min-score", value)
+
+    def test_min_score_0_passes_a_score_of_0_and_more(self):
+        rows = [
+            film(title="Skip", imdb_rating="5.0", rt_critics="25"),
+            film(title="Zero", imdb_rating="10", rt_critics="0"),
+        ]
+        with TemporaryDirectory() as folder:
+            code, _, target = self.run_command(folder, ratings_text(rows), "--min-score", "0")
+            self.assertEqual(code, EXIT_OK)
+            written = read_scores(target)[1]
+        self.assertEqual(
+            [(row["torrent_score"], row["verdict"]) for row in written], [("3.54", "pass"), ("0.00", "pass")]
+        )
+
+    def test_min_votes_needs_a_whole_number_of_0_or_more(self):
+        for value in ("-1", "1.5"):
+            self.check_refused("needs a whole number from 0 up", "--min-votes", value)
+
+    def test_min_votes_0_passes_a_title_with_few_votes(self):
+        with TemporaryDirectory() as folder:
+            code, _, target = self.run_command(folder, ratings_text([film(imdb_votes="9999")]), "--min-votes", "0")
+            self.assertEqual(code, EXIT_OK)
+            written = read_scores(target)[1]
+        self.assertEqual([(row["torrent_score"], row["verdict"]) for row in written], [("8.23", "pass")])
+
+    def test_titles_with_quotes_survive_the_plain_writer(self):
+        cases = (
+            ('"Alpha" 2025', "8.4", "92", "8.23"),
+            ('Say "Hi"', "7.5", "80", "7.09"),
+            ('"Beta"', "6.4", "95", "6.32"),
+        )
+        rows = [film(title=title, imdb_rating=rating, rt_critics=critics) for title, rating, critics, _ in cases]
+        with TemporaryDirectory() as folder:
+            source, target = Path(folder) / "ratings.tsv", Path(folder) / "scores.tsv"
+            catalog.write_table(source, rows, films_settings.OUTPUT_HEADER)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = score.main(["--ratings", str(source), "--out", str(target)])
+            self.assertEqual(code, EXIT_OK)
+            written = read_scores(target)[1]
+        self.assertEqual(
+            [(row["title"], row["torrent_score"]) for row in written],
+            [(title, cell) for title, _, _, cell in cases],
+        )
 
     def test_missing_ratings_file_fails(self):
         with TemporaryDirectory() as folder:
