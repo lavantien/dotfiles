@@ -18,6 +18,9 @@ import psutil
 from pipelines import guard
 
 GIB = 2**30
+QUOTA_LINE = "quota line"
+REAL_TIMEOUT_SECONDS = 1
+SLEEPER_SECONDS = 30
 TOKEN_RESET_MS = 1795682501067
 EARLIER_RESET_MS = 1795596101067
 QUOTA_PAYLOAD_CAPTURED_2026_11_26 = (
@@ -45,11 +48,7 @@ FOUR_TOKEN_LIMITS = {
 SCRIPT_GLOB = (
     ".claude/plugins/cache/zai-coding-plugins/glm-plan-usage/*/skills/usage-query-skill/scripts/query-usage.mjs"
 )
-USAGE = (
-    "[pipelines] fail: {}\n"
-    "usage: python -m pipelines guard [--progress-dir <folder>] "
-    "[--active <file name> ...] [--log <file>]\n"
-)
+USAGE = "usage: python -m pipelines guard [--progress-dir <folder>] [--active <file name> ...] [--log <file>]\n"
 REPO = str(Path(guard.__file__).resolve().parent.parent)
 STAMP = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d "
 HEALTHY = (
@@ -117,6 +116,47 @@ def attributes(**changes):
     }
     values.update(changes)
     return values
+
+
+class FakeNode:
+    pid = 21
+
+    def __init__(self, code=0, out=HEALTHY, err="", hangs=0):
+        self.code = code
+        self.out = out
+        self.err = err
+        self.hangs = hangs
+        self.returncode = None
+        self.starts = []
+        self.waits = []
+        self.killed = False
+
+    def start(self, command, stdout=None, stderr=None, encoding=None, errors=None):
+        self.starts.append((command, stdout, stderr, encoding, errors))
+        return self
+
+    def communicate(self, timeout=None):
+        self.waits.append(timeout)
+        if self.hangs:
+            self.hangs -= 1
+            raise subprocess.TimeoutExpired("node", timeout)
+        self.returncode = self.code
+        return self.out, self.err
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+
+
+class Recorder:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, pids):
+        self.calls.append(list(pids))
+        return list(pids)
 
 
 class QuotaReadingCase(unittest.TestCase):
@@ -230,41 +270,98 @@ class QuotaRunCase(unittest.TestCase):
                 guard.query_quota(Path(home))
             self.assertEqual(str(found.exception), f"usage script missing under {home}")
 
-    def test_node_runs_the_script_once_with_a_60_second_timeout(self):
-        calls = []
+    def test_node_starts_the_script_once_with_captured_output_and_waits_60_seconds(self):
+        node = FakeNode()
+        self.assertEqual(guard.run_node(Path("query-usage.mjs"), start=node.start), HEALTHY)
+        self.assertEqual(
+            node.starts,
+            [(["node", "query-usage.mjs"], subprocess.PIPE, subprocess.PIPE, "utf-8-sig", "replace")],
+        )
+        self.assertEqual(node.waits, [60])
 
-        def run(command, **options):
-            calls.append((command, options))
-            return subprocess.CompletedProcess(command, 0, HEALTHY, "")
+    def test_node_runs_through_the_real_process_start_and_returns_its_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp) / "printer.py"
+            script.write_text(f"print({QUOTA_LINE!r})\n", encoding="utf-8")
+            with mock.patch.object(guard, "NODE", sys.executable):
+                self.assertEqual(guard.run_node(script), f"{QUOTA_LINE}\n")
 
-        self.assertEqual(guard.run_node(Path("query-usage.mjs"), run=run), HEALTHY)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0][0], ["node", "query-usage.mjs"])
-        self.assertIs(calls[0][1]["capture_output"], True)
-        self.assertEqual(calls[0][1]["timeout"], 60)
-
-    def test_a_failed_run_a_missing_node_and_a_timeout_name_the_cause(self):
-        def failed(command, **options):
-            return subprocess.CompletedProcess(command, 1, "", "Set the environment variable:\n  token\n")
-
+    def test_a_failed_run_and_a_missing_node_name_the_cause(self):
         gone = FileNotFoundError(2, "The system cannot find the file specified")
 
         def missing(command, **options):
             raise gone
 
-        def hung(command, **options):
-            raise subprocess.TimeoutExpired(command, options["timeout"])
-
+        failed = FakeNode(code=1, err="Set the environment variable:\n  token\n")
         cases = (
-            (failed, OSError, "usage script exit 1: Set the environment variable:"),
+            (failed.start, OSError, "usage script exit 1: Set the environment variable:"),
             (missing, OSError, f"node run failed: {gone}"),
-            (hung, TimeoutError, "usage script timed out after 60 seconds"),
         )
-        for run, kind, message in cases:
-            with self.subTest(kind=kind, message=message):
+        for start, kind, message in cases:
+            with self.subTest(message=message):
                 with self.assertRaises(kind) as found:
-                    guard.run_node(Path("query-usage.mjs"), run=run)
-                self.assertTrue(str(found.exception).startswith(message), str(found.exception))
+                    guard.run_node(Path("query-usage.mjs"), start=start)
+                self.assertEqual(str(found.exception), message)
+
+    def test_a_hung_script_stops_the_child_and_its_descendants_then_raises_the_timeout(self):
+        caller = os.getpid()
+        snapshot = census(
+            (
+                row(21, 20, "node.exe", 100.0, cwd="C:/other"),
+                row(31, 21, "node.exe", 101.0, cwd=REPO),
+                row(41, 1, "python.exe", 100.0, cwd=REPO),
+                row(caller, 1, "python.exe", 102.0, cwd=REPO),
+                row(os.getppid(), 1, "pwsh.exe", 103.0, cwd=REPO),
+            )
+        )
+        for timeouts in (1, 2):
+            with self.subTest(timeouts=timeouts):
+                node = FakeNode(hangs=timeouts)
+                stop = Recorder()
+                with self.assertRaises(TimeoutError) as found:
+                    guard.run_node(Path("query-usage.mjs"), start=node.start, walk=lambda: snapshot, stop=stop)
+                self.assertEqual(str(found.exception), "usage script timed out after 60 seconds stopped pids=[21, 31]")
+                self.assertIsInstance(found.exception.__cause__, subprocess.TimeoutExpired)
+                self.assertEqual((stop.calls, node.killed, node.waits), ([[21, 31]], True, [60, 60]))
+
+    def test_a_child_that_ended_during_the_census_adds_no_descendant(self):
+        snapshot = census((row(21, 20, "node.exe", 100.0), row(31, 21, "node.exe", 101.0)))
+        node = FakeNode(hangs=2)
+        node.returncode = 0
+        stop = Recorder()
+        with self.assertRaises(TimeoutError) as found:
+            guard.run_node(Path("query-usage.mjs"), start=node.start, walk=lambda: snapshot, stop=stop)
+        self.assertEqual(str(found.exception), "usage script timed out after 60 seconds stopped pids=[21]")
+        self.assertEqual(stop.calls, [[21]])
+
+    def settle(self, process: subprocess.Popen) -> None:
+        if process.poll() is None:
+            process.kill()
+            process.wait(REAL_TIMEOUT_SECONDS)
+
+    def test_a_hung_script_is_stopped_through_the_real_process_start(self):
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp) / "sleeper.py"
+            script.write_text(f"import time\ntime.sleep({SLEEPER_SECONDS})\n", encoding="utf-8")
+            popens: list[subprocess.Popen] = []
+            stop = Recorder()
+
+            def start(command, **options):
+                process = subprocess.Popen(command, **options)
+                popens.append(process)
+                self.addCleanup(self.settle, process)
+                return process
+
+            with (
+                mock.patch.object(guard, "NODE", sys.executable),
+                mock.patch.object(guard, "QUOTA_TIMEOUT_SECONDS", REAL_TIMEOUT_SECONDS),
+            ):
+                with self.assertRaises(TimeoutError) as found:
+                    guard.run_node(script, start=start, walk=lambda: census(), stop=stop)
+            pid = popens[0].pid
+            self.assertEqual(str(found.exception), f"usage script timed out after 1 seconds stopped pids=[{pid}]")
+            self.assertEqual(stop.calls, [[pid]])
+            self.assertIsNotNone(popens[0].poll())
 
 
 class MemberCase(unittest.TestCase):
@@ -502,16 +599,30 @@ class ArgumentCase(unittest.TestCase):
 
     def test_arguments_of_another_shape_print_the_usage_and_exit_2(self):
         shapes = (
-            (["--active", "a.log"], "--active needs --progress-dir"),
-            (["--progress-dir"], "--progress-dir needs a value"),
-            (["--progress-dir", "--log", "x"], "--progress-dir needs a value"),
-            (["--log"], "--log needs a value"),
-            (["bogus"], "unknown argument bogus"),
-            (["--bogus", "x"], "unknown argument --bogus"),
+            ["--active", "a.log"],
+            ["--progress-dir"],
+            ["--progress-dir", "--log", "x"],
+            ["--log"],
+            ["--progress-dir", ""],
+            ["--log", ""],
+            ["bogus"],
+            ["--bogus", "x"],
         )
-        for shape, message in shapes:
+        for shape in shapes:
             with self.subTest(shape=shape):
-                self.assertEqual(called(shape, healthy, empty_census), (2, "", USAGE.format(message)))
+                code, out, err = called(shape, healthy, empty_census)
+                self.assertEqual((code, out), (2, ""))
+                self.assertTrue(err.startswith(USAGE), err)
+
+    def test_a_help_request_prints_the_usage_and_exits_0(self):
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                code, out, err = called([flag], healthy, empty_census)
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(out.startswith(USAGE), out)
+                self.assertNotIn("[pipelines]", out)
+                for option in ("--progress-dir", "--active", "--log"):
+                    self.assertIn(option, out)
 
     def test_reads_the_process_arguments_without_an_argument(self):
         out, err = io.StringIO(), io.StringIO()
@@ -522,7 +633,8 @@ class ArgumentCase(unittest.TestCase):
         ):
             code = guard.main(query=healthy, walk=empty_census)
         self.assertEqual(code, 2)
-        self.assertEqual(err.getvalue(), USAGE.format("--active needs --progress-dir"))
+        self.assertTrue(err.getvalue().startswith(USAGE), err.getvalue())
+        self.assertIn("error: --active needs --progress-dir\n", err.getvalue())
 
 
 class GuardCase(unittest.TestCase):

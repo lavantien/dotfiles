@@ -1,7 +1,7 @@
 import sys
 from importlib import import_module
 
-from pipelines.config import EXIT_FAIL, EXIT_USAGE, NAME
+from pipelines.config import EXIT_FAIL, EXIT_OK, EXIT_USAGE, NAME
 from pipelines.trace import PREFIX, line
 
 COMMAND = "command"
@@ -30,10 +30,22 @@ def run(command: str, rest: list[str]) -> int:
     return code
 
 
+def exit_code(error: SystemExit) -> int:
+    code = error.code
+    if code is None:
+        return EXIT_OK
+    if isinstance(code, int):
+        return int(code)
+    print(code, file=sys.stderr, flush=True)
+    return EXIT_FAIL
+
+
 def dispatch(command: str, rest: list[str]) -> int:
     line(PREFIX, f"entry command={command}")
     try:
         code = run(command, rest)
+    except SystemExit as error:
+        code = exit_code(error)
     except Exception as error:
         line(PREFIX, f"fail command={command} error={type(error).__name__}: {error}", sys.stderr)
         code = EXIT_FAIL

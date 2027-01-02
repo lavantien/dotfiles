@@ -1,7 +1,14 @@
 CACHE_NAME = "pipelines-cache"
+CORE_PART = "docProps/core.xml"
+DECODE_STRICT = "strict"
 EXIT_FAIL = 1
 EXIT_OK = 0
 EXIT_USAGE = 2
+LIST_SEPARATOR = ", "
 NAME = "pipelines"
+NO_LINE = 0
+NOT_GIVEN = "none"
+OK = "ok"
+OUTPUT_ARGUMENT = "--out"
 READ_ENCODING = "utf-8-sig"
 WRITE_ENCODING = "utf-8"

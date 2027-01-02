@@ -1,3 +1,5 @@
+import argparse
+import contextlib
 import json
 import math
 import subprocess
@@ -10,8 +12,9 @@ from typing import Any
 
 import psutil
 
-from pipelines.config import EXIT_FAIL, EXIT_OK, EXIT_USAGE, READ_ENCODING, WRITE_ENCODING
+from pipelines.config import EXIT_FAIL, EXIT_OK, NAME, READ_ENCODING, WRITE_ENCODING
 from pipelines.config.guard import (
+    ACTIVE_HELP,
     ACTIVE_OPTION,
     CAP_GB,
     COMMAND,
@@ -19,9 +22,10 @@ from pipelines.config.guard import (
     DECODE_ERRORS,
     GIB,
     LOCAL_TIME_FORMAT,
+    LOG_HELP,
     LOG_OPTION,
     NODE,
-    OPTION_PREFIX,
+    PROGRESS_DIR_HELP,
     PROGRESS_DIR_OPTION,
     QUOTA_GLOB,
     QUOTA_HALT_PERCENT,
@@ -73,41 +77,15 @@ class Report:
     skipped: bool = False
 
 
-type Runner = Callable[..., subprocess.CompletedProcess[str]]
 type Query = Callable[[Path], str]
+type Starter = Callable[..., subprocess.Popen[str]]
+type Stop = Callable[[Iterable[int]], list[int]]
 type Walk = Callable[[], Census]
 
 
 def usage_script(home: Path) -> Path | None:
     found = sorted(home.glob(QUOTA_GLOB), key=lambda path: path.stat().st_mtime)
     return found[-1] if found else None
-
-
-def run_node(script: Path, run: Runner = subprocess.run) -> str:
-    try:
-        result = run(
-            [NODE, str(script)],
-            capture_output=True,
-            check=False,
-            encoding=READ_ENCODING,
-            errors=DECODE_ERRORS,
-            timeout=QUOTA_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise TimeoutError(f"usage script timed out after {QUOTA_TIMEOUT_SECONDS} seconds") from error
-    except OSError as error:
-        raise OSError(f"node run failed: {error}") from error
-    if result.returncode != 0:
-        trouble = result.stderr.strip().splitlines()[:1]
-        raise OSError(f"usage script exit {result.returncode}: {trouble[0] if trouble else UNKNOWN}")
-    return result.stdout
-
-
-def query_quota(home: Path, run: Runner = subprocess.run) -> str:
-    script = usage_script(home)
-    if script is None:
-        raise FileNotFoundError(f"usage script missing under {home}")
-    return run_node(script, run)
 
 
 def read_quota(text: str) -> dict[str, Any] | None:
@@ -176,20 +154,29 @@ def mentions(value: str, repo: str) -> bool:
     return False
 
 
-def members(rows: Iterable[ProcessRow], repo: str) -> list[ProcessRow]:
-    root = path_key(repo)
+def tree(rows: Iterable[ProcessRow], roots: Iterable[int]) -> set[int]:
     rows = tuple(rows)
     children: dict[int, list[ProcessRow]] = {}
+    by_pid: dict[int, ProcessRow] = {}
     for row in rows:
         children.setdefault(row.parent, []).append(row)
-    found: set[int] = set()
-    pending = [row for row in rows if inside(row.cwd, root) or mentions(row.command, root)]
+        by_pid[row.pid] = row
+    found = {pid for pid in roots if pid in by_pid}
+    pending = [by_pid[pid] for pid in found]
     while pending:
         row = pending.pop()
-        if row.pid in found:
-            continue
-        found.add(row.pid)
-        pending.extend(child for child in children.get(row.pid, ()) if row.started <= child.started)
+        for child in children.get(row.pid, ()):
+            if child.pid not in found and row.started <= child.started:
+                found.add(child.pid)
+                pending.append(child)
+    return found
+
+
+def members(rows: Iterable[ProcessRow], repo: str) -> list[ProcessRow]:
+    rows = tuple(rows)
+    root = path_key(repo)
+    seeds = [row.pid for row in rows if inside(row.cwd, root) or mentions(row.command, root)]
+    found = tree(rows, seeds)
     return sorted((row for row in rows if row.pid in found), key=lambda row: (row.started, row.pid))
 
 
@@ -271,34 +258,79 @@ def walk_processes() -> Census:
     return Census(rows, unreadable, psutil.virtual_memory().total)
 
 
+def stop(pids: Iterable[int]) -> list[int]:
+    stopped = []
+    for pid in pids:
+        with contextlib.suppress(psutil.Error):
+            psutil.Process(pid).kill()
+            stopped.append(pid)
+    return stopped
+
+
+def stop_after_timeout(process: subprocess.Popen, census: Census, stop: Stop) -> list[int]:
+    pids = tree(census.rows, [process.pid]) if process.poll() is None else set()
+    stopped = stop(sorted(pids | {process.pid}))
+    process.kill()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.communicate(timeout=QUOTA_TIMEOUT_SECONDS)
+    return sorted(stopped)
+
+
+def run_node(script: Path, start: Starter = subprocess.Popen, walk: Walk = walk_processes, stop: Stop = stop) -> str:
+    try:
+        process = start(
+            [NODE, str(script)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding=READ_ENCODING,
+            errors=DECODE_ERRORS,
+        )
+    except OSError as error:
+        raise OSError(f"node run failed: {error}") from error
+    try:
+        out, err = process.communicate(timeout=QUOTA_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        stopped = stop_after_timeout(process, walk(), stop)
+        raise TimeoutError(
+            f"usage script timed out after {QUOTA_TIMEOUT_SECONDS} seconds stopped pids={stopped}"
+        ) from error
+    if process.returncode != 0:
+        trouble = err.strip().splitlines()[:1]
+        raise OSError(f"usage script exit {process.returncode}: {trouble[0] if trouble else UNKNOWN}")
+    return out
+
+
+def query_quota(home: Path, start: Starter = subprocess.Popen) -> str:
+    script = usage_script(home)
+    if script is None:
+        raise FileNotFoundError(f"usage script missing under {home}")
+    return run_node(script, start)
+
+
+def path_of(option: str) -> Callable[[str], Path]:
+    def convert(value: str) -> Path:
+        if not value:
+            raise argparse.ArgumentTypeError(f"{option} needs a value")
+        return Path(value)
+
+    return convert
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=f"python -m {NAME} {COMMAND}", usage=USAGE)
+    parser.add_argument(PROGRESS_DIR_OPTION, type=path_of(PROGRESS_DIR_OPTION), help=PROGRESS_DIR_HELP)
+    parser.add_argument(ACTIVE_OPTION, action="append", nargs="+", help=ACTIVE_HELP)
+    parser.add_argument(LOG_OPTION, type=path_of(LOG_OPTION), help=LOG_HELP)
+    return parser
+
+
 def parse(arguments: list[str]) -> Arguments:
-    progress_dir: Path | None = None
-    active: list[str] = []
-    log: Path | None = None
-    index = 0
-    while index < len(arguments):
-        option = arguments[index]
-        if not option.startswith(OPTION_PREFIX):
-            raise ValueError(f"unknown argument {option}")
-        if option == ACTIVE_OPTION:
-            index += 1
-            while index < len(arguments) and not arguments[index].startswith(OPTION_PREFIX):
-                active.append(arguments[index])
-                index += 1
-            continue
-        value = arguments[index + 1] if index + 1 < len(arguments) else ""
-        if not value or value.startswith(OPTION_PREFIX):
-            raise ValueError(f"{option} needs a value")
-        if option == PROGRESS_DIR_OPTION:
-            progress_dir = Path(value)
-        elif option == LOG_OPTION:
-            log = Path(value)
-        else:
-            raise ValueError(f"unknown argument {option}")
-        index += 2
-    if active and progress_dir is None:
-        raise ValueError(f"{ACTIVE_OPTION} needs {PROGRESS_DIR_OPTION}")
-    return Arguments(progress_dir, tuple(active), log)
+    parser = build_parser()
+    parsed = parser.parse_args(arguments)
+    active = tuple(name for group in parsed.active or () for name in group)
+    if active and parsed.progress_dir is None:
+        parser.error(f"{ACTIVE_OPTION} needs {PROGRESS_DIR_OPTION}")
+    return Arguments(parsed.progress_dir, active, parsed.log)
 
 
 def repo_root() -> str:
@@ -338,10 +370,8 @@ def main(argv: list[str] | None = None, query: Query = query_quota, walk: Walk =
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
         options = parse(arguments)
-    except ValueError as error:
-        line(PREFIX, f"fail: {error}", sys.stderr)
-        print(USAGE, file=sys.stderr, flush=True)
-        return EXIT_USAGE
+    except SystemExit as error:
+        return EXIT_OK if error.code is None else int(error.code)
     emit(PREFIX, ENTRY, COMMAND, f"progress_dir={options.progress_dir} active={options.active} log={options.log}")
     code = EXIT_FAIL
     try:

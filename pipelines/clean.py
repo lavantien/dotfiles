@@ -1,18 +1,36 @@
+import argparse
 import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
-from pipelines.config import CACHE_NAME, EXIT_FAIL, EXIT_OK, EXIT_USAGE, NAME
-from pipelines.trace import ENTRY, EXIT, FAIL, PREFIX, SKIP, emit, line
+from pipelines.config import CACHE_NAME, EXIT_FAIL, EXIT_OK, NAME
+from pipelines.trace import ENTRY, EXIT, FAIL, PREFIX, SKIP, emit
 
+CACHE_ROOT_HELP = "folder that holds the cache to remove, the default is the cache folder in the temp folder"
 CACHE_ROOT_OPTION = "--cache-root"
 COMMAND = "clean"
-USAGE = f"usage: python -m {NAME} {COMMAND} [{CACHE_ROOT_OPTION} <folder>]"
+USAGE = f"python -m {NAME} {COMMAND} [{CACHE_ROOT_OPTION} <folder>]"
 
 
-def cache_root(folder: str | None) -> Path:
+def path_of(option: str) -> Callable[[str], Path]:
+    def convert(value: str) -> Path:
+        if not value:
+            raise argparse.ArgumentTypeError(f"{option} needs a value")
+        return Path(value)
+
+    return convert
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=f"python -m {NAME} {COMMAND}", usage=USAGE)
+    parser.add_argument(CACHE_ROOT_OPTION, type=path_of(CACHE_ROOT_OPTION), help=CACHE_ROOT_HELP)
+    return parser
+
+
+def cache_root(folder: str | Path | None) -> Path:
     if folder is None:
         return Path(tempfile.gettempdir()) / CACHE_NAME
     return Path(folder)
@@ -40,14 +58,6 @@ def measure(folder: Path) -> tuple[int, int]:
     return files, size
 
 
-def parse(arguments: list[str]) -> str | None:
-    if not arguments:
-        return None
-    if len(arguments) != 2 or arguments[0] != CACHE_ROOT_OPTION or not arguments[1]:
-        raise ValueError(f"expected [{CACHE_ROOT_OPTION} <folder>]")
-    return arguments[1]
-
-
 def remove(root: Path) -> str:
     target = root.resolve()
     if not inside_temp(target):
@@ -63,11 +73,10 @@ def remove(root: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
-        root = cache_root(parse(arguments))
-    except ValueError as error:
-        line(PREFIX, f"fail: {error}", sys.stderr)
-        print(USAGE, file=sys.stderr, flush=True)
-        return EXIT_USAGE
+        options = build_parser().parse_args(arguments)
+    except SystemExit as error:
+        return EXIT_OK if error.code is None else int(error.code)
+    root = cache_root(options.cache_root)
     emit(PREFIX, ENTRY, COMMAND, f"cache_root={root}")
     detail = ""
     code = EXIT_OK

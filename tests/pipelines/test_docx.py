@@ -542,9 +542,12 @@ class CommandCase(unittest.TestCase):
             code = docx.main(argv)
         return code, out.getvalue(), err.getvalue()
 
-    def entry(self, no_word: bool, out: str = "none", pages: str = "none") -> str:
+    def entry(self, no_word: bool, out: str = "none", pages: str = "none", language: str = "vi-VN") -> str:
         flag = str(no_word)
-        return f"[pipelines] entry name=docx paper={self.paper} out={out} no_word={flag} pages_dir={pages}\n"
+        return (
+            f"[pipelines] entry name=docx paper={self.paper} out={out} no_word={flag} pages_dir={pages} "
+            f"language={language}\n"
+        )
 
     def test_the_docx_is_written_into_the_paper_folder_under_the_folder_name(self):
         paper = self.build()
@@ -568,6 +571,22 @@ class CommandCase(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertTrue(target.is_file())
         self.assertIn(self.entry(True, out=target), out)
+
+    def test_the_language_option_sets_the_proofing_language_of_the_written_file(self):
+        paper = self.build()
+        target = paper / "paper.docx"
+        cases = (
+            (["--language", "en-US"], "en-US", self.entry(True, language="en-US")),
+            ([], "vi-VN", self.entry(True)),
+        )
+        for shape, language, entry in cases:
+            with self.subTest(language=language):
+                code, out, err = self.called(["--paper", str(paper), "--no-word", *shape])
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn(entry, out)
+                with ZipFile(target) as archive:
+                    styles = archive.read("word/styles.xml")
+                self.assertIn(f'<w:lang w:val="{language}"/>'.encode(), styles)
 
     def test_the_arguments_come_from_the_process_when_none_are_given(self):
         paper = self.build()
@@ -691,7 +710,7 @@ class CommandCase(unittest.TestCase):
         self.assertEqual((code, err), (1, ""))
         self.assertEqual(
             out,
-            f"[pipelines] entry name=docx paper={missing} out=none no_word=False pages_dir=none\n"
+            f"[pipelines] entry name=docx paper={missing} out=none no_word=False pages_dir=none language=vi-VN\n"
             + f"[pipelines] fail name=docx error=SourceError: {missing}: {missing} is missing or is not a folder\n"
             + "[pipelines] exit name=docx code=1\n",
         )
@@ -713,10 +732,18 @@ class CommandCase(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn("usage: python -m pipelines docx --paper <folder>", err)
 
+    def test_an_empty_language_code_prints_the_usage_and_exits_2(self):
+        paper = self.build()
+        code, out, err = self.called(["--paper", str(paper), "--no-word", "--language", ""])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("argument --language: --language needs a language tag\n", err)
+        self.assertFalse((paper / "paper.docx").exists())
+
     def test_the_help_option_exits_0(self):
         code, out, err = self.called(["--help"])
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("--no-word", out)
+        for option in ("--no-word", "--language"):
+            self.assertIn(option, out)
 
 
 class WordCommandCase(unittest.TestCase):

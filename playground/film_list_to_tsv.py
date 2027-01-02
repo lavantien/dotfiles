@@ -62,11 +62,7 @@ MONTHS = (
     ("Nov", "November"),
     ("Dec", "December"),
 )
-MONTH_NUMBERS = {
-    spelling: number
-    for number, spellings in enumerate(MONTHS, start=1)
-    for spelling in spellings
-}
+MONTH_NUMBERS = {spelling: number for number, spellings in enumerate(MONTHS, start=1) for spelling in spellings}
 MONTH = "|".join(sorted(MONTH_NUMBERS, key=len, reverse=True))
 NAME = "film_list_to_tsv"
 NEWLINE = "\n"
@@ -80,13 +76,9 @@ WINDOW = "window"
 YEAR = re.compile(r"\b\d{4}\b")
 YEAR_LENGTH = 4
 
-BULLET = re.compile(
-    r"^\* \*\*(?P<title>(?:\\.|[^*\\])+?)\*\*(?: \*\((?P<mark>[^()]+)\)\*)?(?P<rest>.*)$"
-)
+BULLET = re.compile(r"^\* \*\*(?P<title>(?:\\.|[^*\\])+?)\*\*(?: \*\((?P<mark>[^()]+)\)\*)?(?P<rest>.*)$")
 DATE_PATTERNS = (
-    re.compile(
-        rf"\b(?P<month>{MONTH})\b\.? (?P<day>\d{{1,2}})\b(?:[/–-]\d{{1,2}}\b)?,? ?(?P<year>\d{{4}})?"
-    ),
+    re.compile(rf"\b(?P<month>{MONTH})\b\.? (?P<day>\d{{1,2}})\b(?:[/–-]\d{{1,2}}\b)?,? ?(?P<year>\d{{4}})?"),
     re.compile(rf"\b(?P<month>{MONTH})\b\.? (?P<year>\d{{4}})\b"),
     re.compile(rf"\b(?P<month>{MONTH})\b"),
     re.compile(r"\b(?P<year>\d{4})\b"),
@@ -102,9 +94,7 @@ TOKENS = (
     ("season", re.compile(r" S(?P<number>\d+)\b")),
     (
         "season_word",
-        re.compile(
-            r" Season (?P<number>\d+)(?: / Series \d+)?| Vol\. (?P<volume>\d+)| Series Finale Special"
-        ),
+        re.compile(r" Season (?P<number>\d+)(?: / Series \d+)?| Vol\. (?P<volume>\d+)| Series Finale Special"),
     ),
     (TITLE_TOKEN, re.compile(r" \+ \*\*(?P<title>(?:\\.|[^*\\])+?)\*\*")),
     (WINDOW, re.compile(r" \((?P<window>[^()]*)\)")),
@@ -134,9 +124,7 @@ def trace(phase: str, name: str, detail: str) -> None:
 def find_date(text: str, number: int) -> re.Match[str] | None:
     trace(ENTRY, "find_date", f"line={number} text={text!r}")
     found = [match for pattern in DATE_PATTERNS if (match := pattern.search(text))]
-    best = (
-        min(found, key=lambda match: (match.start(), -match.end())) if found else None
-    )
+    best = min(found, key=lambda match: (match.start(), -match.end())) if found else None
     trace(EXIT, "find_date", f"line={number} match={best[0] if best else None}")
     return best
 
@@ -155,9 +143,7 @@ def parse_date(text: str, fallback_year: str, number: int) -> str:
     released = ""
     if match:
         fields = match.groupdict()
-        year = (
-            fields.get("year") or find_year(text, match.end(), number) or fallback_year
-        )
+        year = fields.get("year") or find_year(text, match.end(), number) or fallback_year
         if fields.get("month"):
             released = f"{year}-{MONTH_NUMBERS[fields['month']]:02d}" if year else ""
             if fields.get("day"):
@@ -237,13 +223,9 @@ def split_tag(rest: str, number: int) -> tuple[str, str]:
     return body, tag
 
 
-def releases_from(
-    tokens: list[tuple[str, str, int]], title: str, group: str, number: int, body: str
-) -> list[Release]:
+def releases_from(tokens: list[tuple[str, str, int]], title: str, group: str, number: int, body: str) -> list[Release]:
     trace(ENTRY, "releases_from", f"line={number} tokens={len(tokens)}")
-    anchors = [
-        index for index, (kind, _, _) in enumerate(tokens) if kind in ANCHOR_KINDS
-    ]
+    anchors = [index for index, (kind, _, _) in enumerate(tokens) if kind in ANCHOR_KINDS]
     if anchors:
         releases = []
         for index in anchors:
@@ -254,9 +236,7 @@ def releases_from(
                     title=ESCAPE.sub(r"\g<mark>", value) if film else title,
                     season="" if film else value,
                     film=film,
-                    start=sum(
-                        token_kind == WINDOW for token_kind, _, _ in tokens[: index + 1]
-                    ),
+                    start=sum(token_kind == WINDOW for token_kind, _, _ in tokens[: index + 1]),
                 )
             )
     else:
@@ -293,9 +273,7 @@ def wiki_title(title: str, film: bool, released: str, former: bool, number: int)
     return wiki
 
 
-def parse_bullet(
-    line: str, number: int, group: str, note: str, fallback_year: str
-) -> list[dict[str, str]]:
+def parse_bullet(line: str, number: int, group: str, note: str, fallback_year: str) -> list[dict[str, str]]:
     trace(ENTRY, "parse_bullet", f"line={number} group={group}")
     match = BULLET.match(line)
     if match is None:
@@ -322,9 +300,7 @@ def parse_bullet(
                 "released": released,
                 "outlet": outlet,
                 "tag": tag,
-                "wiki": wiki_title(
-                    release.title, release.film, released, former, number
-                ),
+                "wiki": wiki_title(release.title, release.film, released, former, number),
                 "imdb": "",
                 "rt": "",
                 "source": "",
@@ -337,9 +313,7 @@ def parse_bullet(
 
 
 def group_for(section: int, subsection: str, number: int) -> tuple[str, str] | None:
-    trace(
-        ENTRY, "group_for", f"line={number} section={section} subsection={subsection!r}"
-    )
+    trace(ENTRY, "group_for", f"line={number} section={section} subsection={subsection!r}")
     found = [
         (len(prefix), value)
         for (owner, prefix), value in GROUPS.items()
@@ -404,9 +378,7 @@ def parse_document(
 def print_summary(stats: dict[int, SectionStats]) -> None:
     trace(ENTRY, "print_summary", f"sections={len(stats)}")
     for section, entry in stats.items():
-        groups = "+".join(
-            group for (owner, _), (group, _) in GROUPS.items() if owner == section
-        )
+        groups = "+".join(group for (owner, _), (group, _) in GROUPS.items() if owner == section)
         lines = ", ".join(map(str, entry.unparsed)) or "none"
         summary = (
             f"section {section} {groups}: bullets read {entry.bullets}, "
@@ -430,9 +402,7 @@ def write_catalog(path: Path, rows: list[dict[str, str]]) -> None:
         cells = [row[column] for column in COLUMNS]
         for cell in cells:
             if any(mark in cell for mark in CELL_MARKS):
-                raise ValueError(
-                    f"cell {cell!r} in {path.name} holds a tab or a line break"
-                )
+                raise ValueError(f"cell {cell!r} in {path.name} holds a tab or a line break")
         lines.append("\t".join(cells))
     path.write_text(f"{NEWLINE.join(lines)}{NEWLINE}", encoding=UTF8, newline=NEWLINE)
     trace(EXIT, "write_catalog", f"path={path} lines={len(lines)}")

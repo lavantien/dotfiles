@@ -11,7 +11,7 @@ from pipelines.config import CACHE_NAME
 
 ENTRY = "[pipelines] entry name=clean cache_root={}\n"
 EXIT = "[pipelines] exit name=clean {}\n"
-USAGE = "[pipelines] fail: expected [--cache-root <folder>]\nusage: python -m pipelines clean [--cache-root <folder>]\n"
+USAGE = "usage: python -m pipelines clean [--cache-root <folder>]\n"
 FILES = {"a.bin": 1, "b.bin": 2, "top/c.bin": 4, "top/d.bin": 8, "top/deep/e.bin": 16}
 REFUSED = "cache root {} is not inside the temp folder"
 
@@ -143,7 +143,17 @@ class CleanCase(unittest.TestCase):
         shapes = [["--cache-root"], ["--other"], ["x"], ["--cache-root", "a", "b"], ["--cache-root", ""]]
         for shape in shapes:
             with self.subTest(shape=shape):
-                self.assertEqual(called(shape), (2, "", USAGE))
+                code, out, err = called(shape)
+                self.assertEqual((code, out), (2, ""))
+                self.assertTrue(err.startswith(USAGE), err)
+
+    def test_a_help_request_prints_the_usage_and_exits_0(self):
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                code, out, err = called([flag])
+                self.assertEqual((code, err), (0, ""))
+                self.assertTrue(out.startswith(USAGE), out)
+                self.assertIn("--cache-root", out)
 
 
 if __name__ == "__main__":

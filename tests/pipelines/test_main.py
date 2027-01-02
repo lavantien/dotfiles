@@ -109,6 +109,18 @@ class DispatcherCase(unittest.TestCase):
                     "[pipelines] entry command=clean\n[pipelines] exit command=clean code=1\n",
                 )
 
+    def test_a_command_that_exits_prints_the_exit_line_with_its_code(self):
+        cases = ((0, 0, ""), (2, 2, ""), (3, 3, ""), (None, 0, ""), ("out of memory", 1, "out of memory\n"))
+        for code, expected, err in cases:
+            with self.subTest(code=code):
+                module = SimpleNamespace(main=mock.Mock(side_effect=SystemExit(code)))
+                found, out, errors, _ = self.dispatch([COMMAND], module)
+                self.assertEqual((found, errors), (expected, err))
+                self.assertEqual(
+                    out,
+                    f"[pipelines] entry command={COMMAND}\n[pipelines] exit command={COMMAND} code={expected}\n",
+                )
+
     def test_a_dependency_the_command_imports_missing_returns_1_with_its_name(self):
         error = ModuleNotFoundError("No module named 'pandas'", name="pandas")
         code, _, err, _ = self.dispatch([COMMAND], error=error)

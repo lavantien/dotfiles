@@ -26,7 +26,16 @@ from docx.styles.style import ParagraphStyle
 from docx.styles.styles import Styles
 from docx.text import paragraph as docx_paragraph
 
-from pipelines.config import EXIT_FAIL, EXIT_OK, NAME, READ_ENCODING
+from pipelines.config import (
+    CORE_PART,
+    EXIT_FAIL,
+    EXIT_OK,
+    NAME,
+    NOT_GIVEN,
+    OK,
+    OUTPUT_ARGUMENT,
+    READ_ENCODING,
+)
 from pipelines.config.docx import (
     ALIVE_PIDS,
     BLANK_PROPERTIES,
@@ -48,7 +57,6 @@ from pipelines.config.docx import (
     COLUMNS_PATH,
     COMMAND,
     CONTINUATION_INDENT,
-    CORE_PART,
     COVER_SIZE,
     DECODE_REPLACE,
     DOCX_ARGUMENT,
@@ -81,6 +89,8 @@ from pipelines.config.docx import (
     INSTRUCTION_TAG,
     KILL_WAIT_SECONDS,
     LANGUAGE,
+    LANGUAGE_ARGUMENT,
+    LANGUAGE_HELP,
     LANGUAGE_TAG,
     LEFT_ALIGNMENT,
     LINE_BREAK,
@@ -98,10 +108,7 @@ from pipelines.config.docx import (
     NO_WORD_HELP,
     NORMAL_SPACE,
     NORMAL_STYLE,
-    NOT_GIVEN,
-    OK,
     OUT_HELP,
-    OUTPUT_ARGUMENT,
     PAGE_ALIGNMENT,
     PAGE_FIELD,
     PAGE_HEIGHT,
@@ -183,19 +190,26 @@ PID_PATTERN = re.compile(WORD_PID_PATTERN)
 LINE_ENDINGS = re.compile(r"\r\n?")
 
 
+def language_tag(value: str) -> str:
+    if not value:
+        raise argparse.ArgumentTypeError(f"{LANGUAGE_ARGUMENT} needs a language tag")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=f"python -m {NAME} {COMMAND}", usage=USAGE)
     parser.add_argument(PAPER_ARGUMENT, type=Path, required=True, help=PAPER_HELP)
     parser.add_argument(OUTPUT_ARGUMENT, type=Path, help=OUT_HELP)
     parser.add_argument(NO_WORD_ARGUMENT, action=STORE_TRUE, help=NO_WORD_HELP)
     parser.add_argument(PAGES_DIR_ARGUMENT, type=Path, help=PAGES_DIR_HELP)
+    parser.add_argument(LANGUAGE_ARGUMENT, type=language_tag, default=LANGUAGE, help=LANGUAGE_HELP)
     return parser
 
 
 def entry_detail(options: argparse.Namespace) -> str:
     out = NOT_GIVEN if options.out is None else str(options.out)
     pages = NOT_GIVEN if options.pages_dir is None else str(options.pages_dir)
-    return f"paper={options.paper} out={out} no_word={options.no_word} pages_dir={pages}"
+    return f"paper={options.paper} out={out} no_word={options.no_word} pages_dir={pages} language={options.language}"
 
 
 def output_path(paper: Path, out: Path | None) -> Path:
@@ -232,7 +246,7 @@ def run(options: argparse.Namespace) -> tuple[int, str]:
     emit(PREFIX, OK, COMMAND, f"step={STEP_LOAD} {load_detail(paper)}")
     target = output_path(options.paper, options.out)
     target.parent.mkdir(parents=True, exist_ok=True)
-    compose(paper).save(str(target))
+    compose(paper, options.language).save(str(target))
     emit(PREFIX, OK, COMMAND, f"step={STEP_DOCX} file={target}")
     detail = f"docx={target} pdf={NOT_GIVEN}"
     if options.no_word:
@@ -411,9 +425,9 @@ def blank_core(data: bytes) -> bytes:
     return serialize_part_xml(root)
 
 
-def compose(paper: Paper) -> DocxDocument:
+def compose(paper: Paper, language: str = LANGUAGE) -> DocxDocument:
     document = Document()
-    write_styles(document.styles)
+    write_styles(document.styles, language)
     write_cover(document, paper)
     write_toc(document)
     write_page_numbers(document)
@@ -444,10 +458,10 @@ def set_font(style: ParagraphStyle) -> None:
         fonts.attrib.pop(qn(f"{WORD_PREFIX}{attribute}"), None)
 
 
-def set_language(style: ParagraphStyle) -> None:
-    language = OxmlElement(LANGUAGE_TAG)
-    language.set(qn(VALUE_ATTRIBUTE), LANGUAGE)
-    style.element.xpath(RUN_PROPERTIES_PATH)[0].append(language)
+def set_language(style: ParagraphStyle, language: str) -> None:
+    tag = OxmlElement(LANGUAGE_TAG)
+    tag.set(qn(VALUE_ATTRIBUTE), language)
+    style.element.xpath(RUN_PROPERTIES_PATH)[0].append(tag)
 
 
 def set_page(section: Section) -> None:
@@ -461,13 +475,13 @@ def set_page(section: Section) -> None:
     section.footer_distance = FOOTER_DISTANCE
 
 
-def write_styles(styles: Styles) -> None:
+def write_styles(styles: Styles, language: str) -> None:
     normal = base_style(styles, NORMAL_STYLE)
     set_font(normal)
     normal.paragraph_format.line_spacing = LINE_SPACING
     normal.paragraph_format.space_before = NORMAL_SPACE
     normal.paragraph_format.space_after = NORMAL_SPACE
-    set_language(normal)
+    set_language(normal, language)
     body = add_style(styles, BODY_STYLE)
     body.paragraph_format.alignment = BODY_ALIGNMENT
     body.paragraph_format.first_line_indent = FIRST_LINE_INDENT

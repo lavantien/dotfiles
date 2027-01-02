@@ -14,13 +14,3 @@ dependencies = [
     "python-pptx",
     "matplotlib>=3.11.2",
 ]
-
-[project.scripts]
-pipelines = "pipelines.__main__:main"
-
-[tool.ruff]
-line-length = 120
-target-version = "py314"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "W", "B", "UP"]

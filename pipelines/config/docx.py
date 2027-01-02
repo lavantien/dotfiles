@@ -4,23 +4,26 @@ from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Emu, Pt, RGBColor
 
-from pipelines.config import NAME
+from pipelines.config import CORE_PART, DECODE_STRICT, LIST_SEPARATOR, NAME, NO_LINE, NOT_GIVEN, OK, OUTPUT_ARGUMENT
+
+__all__ = ["CORE_PART", "DECODE_STRICT", "LIST_SEPARATOR", "NO_LINE", "NOT_GIVEN", "OK", "OUTPUT_ARGUMENT"]
 
 COMMAND = "docx"
+LANGUAGE = "vi-VN"
 PAPER_ARGUMENT = "--paper"
-OUTPUT_ARGUMENT = "--out"
 NO_WORD_ARGUMENT = "--no-word"
 PAGES_DIR_ARGUMENT = "--pages-dir"
+LANGUAGE_ARGUMENT = "--language"
 PAPER_HELP = "folder that holds cover.md, references.md and the section files"
 OUT_HELP = "file that receives the docx, the default is the paper folder and its name with the docx suffix"
 NO_WORD_HELP = "write the docx and stop before the Word step"
 PAGES_DIR_HELP = "folder that receives 1 png per page from the Word step"
+LANGUAGE_HELP = f"proofing language of the document as a language tag such as en-US, the default is {LANGUAGE}"
 USAGE = (
     f"python -m {NAME} {COMMAND} {PAPER_ARGUMENT} <folder> "
-    f"[{OUTPUT_ARGUMENT} <file>] [{NO_WORD_ARGUMENT}] [{PAGES_DIR_ARGUMENT} <folder>]"
+    f"[{OUTPUT_ARGUMENT} <file>] [{NO_WORD_ARGUMENT}] [{PAGES_DIR_ARGUMENT} <folder>] "
+    f"[{LANGUAGE_ARGUMENT} <code>]"
 )
-OK = "ok"
-NOT_GIVEN = "none"
 STORE_TRUE = "store_true"
 STEP_LOAD = "load"
 STEP_DOCX = "docx"
@@ -34,16 +37,13 @@ SECTIONS_DIR = "sections"
 SOURCE_SUFFIX = ".md"
 DOCX_SUFFIX = ".docx"
 PDF_SUFFIX = ".pdf"
-DECODE_STRICT = "strict"
 DECODE_REPLACE = "replace"
-NO_LINE = 0
 LOGO_KEY = "logo"
 TITLE_KEY = "title"
 TABLE_DELIMITERS = {".csv": ",", ".tsv": "\t"}
 
 LINE_BREAK = "\n"
 PARAGRAPH_JOIN = " "
-LIST_SEPARATOR = ", "
 FORMAT_MARK_CATEGORY = "Cf"
 XML_INVALID_CODES = (*range(0x09), 0x0B, 0x0C, *range(0x0E, 0x20), 0xFFFE, 0xFFFF)
 XML_INVALID_CHARACTERS = frozenset(chr(code) for code in XML_INVALID_CODES)
@@ -117,7 +117,6 @@ UNREADABLE_PICTURE_ERROR = "{path} is not a picture that Word reads"
 FONT = "Times New Roman"
 FONT_SIZE = Pt(13)
 FONT_COLOR = RGBColor(0, 0, 0)
-LANGUAGE = "vi-VN"
 LINE_SPACING = 1.3
 NORMAL_SPACE = Pt(0)
 HEADING_SPACE_BEFORE = Pt(6)
@@ -200,7 +199,6 @@ PAGE_START_ATTRIBUTE = "w:start"
 COLUMNS_PATH = "./w:cols"
 ROW_CANT_SPLIT_TAG = "w:cantSplit"
 ROW_HEADER_TAG = "w:tblHeader"
-CORE_PART = "docProps/core.xml"
 BLANK_PROPERTIES = ("author", "last_modified_by", "title", "subject", "comments", "keywords", "category")
 BLANK_TAGS = (
     "dc:creator",
